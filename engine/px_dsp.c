@@ -449,7 +449,7 @@ static const char *const PN_STR[] = {"ATTACK", "RELEASE", "OCTAVE", "TONE", "DRY
 static const char *const PN_CHO[] = {"ATTACK", "RELEASE", "VOWEL", "OCTAVE", "DRY"};
 static const char *const PN_MONO[] = {"WAVE", "OCTAVE", "CUTOFF", "RESO", "ENV"};
 static const char *const PN_PWM[] = {"WIDTH", "RATE", "CUTOFF", "RESO", "MIX"};
-static const char *const PN_BSY[] = {"OCT -1", "OCT -2", "CUTOFF", "ENV", "DRY"};
+static const char *const PN_BSY[] = {"OCT -1", "OCT -2", "CUTOFF", "ENV", "DRY", "OCT 0"};
 static const char *const PN_12S[] = {"OCTAVE", "DETUNE", "TONE"};
 static const char *const PN_ACO[] = {"BODY", "BASS", "TREBLE", "ROOM"};
 static const char *const PN_SIT[] = {"KEY", "BUZZ", "SYMPATH", "DECAY"};
@@ -460,7 +460,7 @@ static const char *const PN_FLU[] = {"ATTACK", "BREATH", "WOW", "TONE", "DRY"}; 
 #endif
 static const tdef T_SYN[PX_SYN_COUNT] = {
     {"ORGAN", 5, PN_ORG}, {"CHURCH ORGAN", 5, PN_CHU}, {"STRINGS", 5, PN_STR}, {"CHOIR", 5, PN_CHO},
-    {"MONO SYNTH", 5, PN_MONO}, {"PWM SYNTH", 5, PN_PWM}, {"BASS SYNTH", 5, PN_BSY}, {"12-STRING", 3, PN_12S},
+    {"MONO SYNTH", 5, PN_MONO}, {"PWM SYNTH", 5, PN_PWM}, {"BASS SYNTH", 6, PN_BSY}, {"12-STRING", 3, PN_12S},
 #if PX_OWN_FX
     {"ACOUSTIC", 4, PN_ACO}, {"SITAR", 4, PN_SIT}, {"BARITONE", 3, PN_BAR}, {"PAD", 5, PN_PAD}, {"TAPE FLUTE", 5, PN_FLU}};
 #else
@@ -2497,6 +2497,7 @@ static void rc_syn(px_engine *e)
         bq_lowpass(&e->syn_f[0], sr, 400.0f, 0.7f); bq_lowpass(&e->syn_f[1], sr, 400.0f, 0.7f);
         e->syn_cut = 60.0f * powf(40.0f, c); e->syn_res = 0.45f; e->syn_ea2 = d;
         e->syn_wave = a; e->syn_pwd = b;
+        e->syn_pw0 = f01(e->cur.p[PX_B_COMP][PX_OCT0_SLOT]);
         e->syn_fdk = expf(-1.0f / (0.25f * sr));
         e->syn_ka = onepole_k(sr, 0.002f); e->syn_kr = onepole_k(sr, 0.06f);
         e->syn_dry = f; e->syn_out = 0.22f;
@@ -2879,6 +2880,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
     }
 #endif
     if (e->harm.tracking && p->on[PX_B_PITCH] && !old.on[PX_B_PITCH]) harm_reset(e);
+    if (p->type[PX_B_SYN] == PX_SYN_BASS) e->syn_pw0 = f01(p->p[PX_B_COMP][PX_OCT0_SLOT]);
     if (p->type[PX_B_PITCH] == PX_PIT_HARMONY && old.p[PX_B_CAB][4] != p->p[PX_B_CAB][4]) rc_pitch(e);
     px_may_load = 0;                                   /* (nothing read from the flash here: see px_engine_change) */
     if (px_order_valid(p->order)) for (int i = 0; i < PX_NBLK; i++) e->ord[i] = p->order[i];
@@ -4228,7 +4230,7 @@ PX_INL static inline float syn_run(px_engine *e, int t, float x)
             e->syn_prev = 1.0f; e->syn_ff = -e->syn_ff;
             if (e->syn_ff > 0.0f) e->syn_ff2 = -e->syn_ff2;
         } else if (e->syn_prev > 0.0f && b < -h) e->syn_prev = -1.0f;
-        float s = e->syn_ff * e->syn_wave + e->syn_ff2 * e->syn_pwd;
+        float s = e->syn_ff * e->syn_wave + e->syn_ff2 * e->syn_pwd + e->syn_prev * e->syn_pw0;
         e->syn_fenv *= e->syn_fdk;
         y = syn_ladder(e, s * 0.6f, e->syn_cut * (1.0f + e->syn_ea2 * e->syn_fenv * 12.0f));
         return y * e->syn_kg * e->syn_out + x * e->syn_dry + e->dn;

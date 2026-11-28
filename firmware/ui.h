@@ -291,7 +291,7 @@ static void ui_src(char *t, uint32_t s)                /* a learned control's na
 static int ui_row_nums(uint32_t item, uint32_t *dsw, uint32_t *dval)   /* a row's numbers: 1 a setting, 0 ON, -1 none (MODEL) */
 {
     if (item == 1u) { *dsw = PXM_CC_TOGGLE0 + ui_blk; *dval = PXM_CC_ON0 + ui_blk; return 0; }
-    if (ui_blk == PX_B_PITCH && item >= 2u + PX_NPAR) return -2;
+    if ((ui_blk == PX_B_PITCH || ui_blk == PX_B_SYN) && item >= 2u + PX_NPAR) return -2;
     if (item >= 2u && ui_gt_row((int)item - 2) >= 0) return -2;   /* (test build 53: GTR TONE, PICKUP, INPUT: none) */
     if (item >= 2u) { *dsw = *dval = px_cc_param(ui_blk, item - 2u); return 1; }
     return -1;
@@ -1094,7 +1094,7 @@ static uint32_t ui_row_v(int k) { return ui_gt_row(k) >= 0 ? ui_gt_get(k) : *px_
 #define UI_ROW_NAME(k) px_param_name((int)ui_blk, PRESET.type[ui_blk], k)
 #define UI_NP_ROWS ui_np()
 #endif
-static int row_offset(int item) { return ui_np() == 7 && item > 6 ? item - 6 : 0; }
+static int row_offset(int item) { return (ui_np() == 7 || (!PX_OWN_FX && ui_np() > PX_NPAR)) && item > 6 ? item - 6 : 0; }
 static void draw_bar(int k)            /* value + bar: the only thing that moves while adjusting */
 {
     uint32_t y = E_P0 + (uint32_t)(k-row_offset(ui_item)) * UI_RH;

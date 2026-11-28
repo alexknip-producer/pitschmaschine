@@ -104,10 +104,13 @@ typedef struct {
 
 /* Sixth logical PIT parameter uses a spare byte in the existing preset and SysEx layout. */
 enum { PX_HARM_GLIDE = PX_NPAR, PX_HARM_TRACKING, PX_GLIDE_SLOT = 3, PX_TRACKING_SLOT = 4 };
+/* Bass Synth uses the spare fifth CMP byte for its sixth knob. */
+enum { PX_BASS_OCT0 = PX_NPAR, PX_OCT0_SLOT = 4 };
 static inline uint8_t *px_param_slot(px_preset_t *p, int b, int k)
 {
     if (b == PX_B_PITCH && k == PX_HARM_GLIDE) return &p->p[PX_B_CAB][PX_GLIDE_SLOT];
     if (b == PX_B_PITCH && k == PX_HARM_TRACKING) return &p->p[PX_B_CAB][PX_TRACKING_SLOT];
+    if (b == PX_B_SYN && k == PX_BASS_OCT0) return &p->p[PX_B_COMP][PX_OCT0_SLOT];
     return &p->p[b][k];
 }
 

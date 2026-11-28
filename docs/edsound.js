@@ -14,6 +14,7 @@ let dragging = null;
 let pendingParam = null, sendingParam = false;
 // GLIDE is PIT's sixth control. Its value lives in the spare fourth GT byte on the wire.
 function paramRow(p, b, k) {
+  if (k === 5 && typeOf(p, b).params[k]?.name === "OCT 0") return [p.p[1], 4];
   if (k === 6 && typeOf(p, b).params[k]?.name === "TRACKING") return [p.p[6], 4];
   return k === 5 && typeOf(p, b).params[k]?.name === "GLIDE" ? [p.p[6], 3] : [p.p[b], k];
 }

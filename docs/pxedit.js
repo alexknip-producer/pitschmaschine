@@ -443,7 +443,7 @@ export function presetToJSON(q, cat, slot) {
   const harmony = cat.blocks.find((b) => b.label === "PIT")?.types.find((t) => t?.name === "HARMONIZER");
   return {
     slot: slot === undefined ? undefined : slot + 1,
-    v: harmonyFormat(harmony),
+    v: cat.blocks.some(b => b.types.some(t => t?.name === "BASS SYNTH" && t.params[5]?.name === "OCT 0")) ? 57 : harmonyFormat(harmony),
     name: q.name,
     blocks: cat.blocks.map((b, i) => ({ block: b.label, on: !!q.on[i], type: b.types[q.type[i]] ? b.types[q.type[i]].name : q.type[i], params: [...q.p[i]] })),
     order: q.order.map((i) => cat.blocks[i] ? cat.blocks[i].label : i),
@@ -479,6 +479,7 @@ export function presetFromJSON(o, cat, base) {
       const v = Number(ob.params[k]);
       if (Number.isFinite(v)) q.p[i][k] = Math.max(0, Math.min(100, Math.round(v)));
     }
+    if (!(o.v >= 57) && ob.block === "CMP") q.p[i][4] = 0;
     if (!(o.v >= 46) && ob.block === "CAB") q.p[i][4] = 0;
     if (!(o.v >= 45) && ob.block === "CAB") q.p[i][3] = 0;
     if (!(o.v >= 36) && ob.block === "GT") q.p[i][2] = 50;           // before v36: no preset LEVEL (0 dB)

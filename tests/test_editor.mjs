@@ -142,6 +142,11 @@ let st = await ed.state();
 ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st.preset.name}", not changed`);
 
 // ---- 2. live editing ----
+const bass = cat.blocks[11].types.findIndex(t => t.name === "BASS SYNTH");
+ok(cat.blocks[11].types[bass].params[5].name === "OCT 0", "Bass Synth exposes OCT 0");
+await ed.setType(11, bass);
+ok(await ed.setParam(11, 5, 73) === 73 && (await ed.state()).preset.p[1][4] === 73, "OCT 0 level round-trips");
+await ed.put(st.preset);
 const amp = 5;
 const v1 = await ed.setParam(amp, 0, 77);
 st = await ed.state();
