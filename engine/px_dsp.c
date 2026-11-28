@@ -1470,12 +1470,17 @@ static void rc_drive(px_engine *e)
         float resistance = 1500 + 100000 * (expf(4.39445f * pot)-1) / 80;
         e->drv_gain = db2lin(9 + 54*f01(q[0]));
         static const int8_t trim_db[5] = {-28, -31, -29, -27, -24};
-        e->drv_level = 2*f01(q[2])*drive_output_trim(trim_db, f01(q[0]));
+        float level = f01(q[2]);
+        float boost = level > 0.5f ? db2lin(16*(level-0.5f)) : 1.0f;
+        e->drv_level = 2*level*boost*drive_output_trim(trim_db, f01(q[0]));
         e->drv_blend = f01(q[3]);
         e->drv_mix = 1-expf(-1/(4*sr*resistance*3.3e-9f));
         /* V7C: 470k feedback shunted by two series 1 nF caps.
          * Nominal RC pole; transistor loading is folded into the stage gain. */
-        e->drv_off = 1-expf(-1/(470000.0f*500e-12f*4*sr));
+        /* The output RAT filter is already wide open at the bright end.
+         * Lift the interstage pole only over the final 40% of FILTER. */
+        float bright = pot < 0.4f ? (0.4f-pot)*2.5f : 0.0f;
+        e->drv_off = 1-expf(-(1+4*bright*bright)/(470000.0f*500e-12f*4*sr));
         e->drv_gate = 1-expf(-2*PI_F*20/sr);
         return;
     }

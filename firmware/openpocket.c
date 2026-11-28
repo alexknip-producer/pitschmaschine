@@ -18,10 +18,10 @@
 #endif
 #define FELUCCA_ID "FM-1_900"
 /* the Bluetooth audio test build (docs/BT-AUDIO-TEST.md): its boot text and its id for the second core's bar (app_main) */
-#define BT_TEST_BUILD 62
+#define BT_TEST_BUILD 63
 #define BT_STR_(x) #x
 #define BT_STR(x) BT_STR_(x)
-#define BT_TEST_BUILD_TEXT "54.2"
+#define BT_TEST_BUILD_TEXT "54.3"
 #include "fm1_time.h"
 #include "fm1_sys.h"
 #include "fm1_irq.h"
@@ -365,8 +365,8 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PH_DIR  (*(volatile uint32_t *)0x501C8u)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
-#define OP_VERSION_NUM "62"
-#define OP_RELEASE "54.2"
+#define OP_VERSION_NUM "63"
+#define OP_RELEASE "54.3"
 #endif
 #ifndef OP_TAG
 #define OP_TAG ""
