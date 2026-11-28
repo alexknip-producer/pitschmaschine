@@ -230,7 +230,7 @@ function showDev(d) {
   const id = d.id;
   const ota = IS_OTA(id);
   $("d-model").textContent = ota ? "—" : (id.model === "PocketX" ? "Donner Pocket X" : "M-VAVE BlackBox");
-  $("d-fw").textContent = ota ? `${t("loader")} (${id.text})` : IS_OPENPOCKET(id) ? `${t("opfw")} v${id.version === 961 ? "54.1" : id.version - 900} (${id.text})` : `${t("official")} ${String(id.version).padStart(3, "0")} (${id.text})`;
+  $("d-fw").textContent = ota ? `${t("loader")} (${id.text})` : IS_OPENPOCKET(id) ? `${t("opfw")} v${id.version === 962 ? "54.2" : id.version === 961 ? "54.1" : id.version - 900} (${id.text})` : `${t("official")} ${String(id.version).padStart(3, "0")} (${id.text})`;
   $("d-port").textContent = d.name;
   const bb = id.model === "BlackBox";               /* not supported yet: boot loop (issue #1) */
   $("bbwarn").hidden = !bb;
@@ -296,7 +296,7 @@ async function run(job, resultMessage) {
       ? "V21 firmware booted. Verify or restore the factory sounds in step 3."
       : t("done") + (v && manifest && manifest.label ? `pitschmaschine ${manifest.label} (${res})` : v ? `${t("opfw")} v${+v[1]} (${res})` : res));
     setMsg($("msg"), message, firmwareOnly ? "" : "ok");
-    if (v) { $("notes").href = manifest && manifest.notes ? manifest.notes : `WHATS-NEW-v${+v[1]}.md`; $("next").hidden = false; }
+    if (v) { $("notes").href = manifest && manifest.notes ? manifest.notes : `WHATS-NEW-${manifest?.label || "v" + +v[1]}.md`; $("next").hidden = false; }
     log(message);
   } catch (e) {
     setMsg($("msg"), errText(e), "err");

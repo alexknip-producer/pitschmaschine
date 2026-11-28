@@ -1440,6 +1440,14 @@ static void rc_sfx(px_engine *e)
 
 #if PX_OWN_FX
 #include "px_baja.h"
+
+/* Wet output trims in dB at 0/25/50/75/100, calibrated against KLON. */
+static float drive_output_trim(const int8_t db[5], float drive)
+{
+    float pos = drive * 4.0f;
+    int lo = pos >= 4.0f ? 3 : (int)pos;
+    return db2lin(db[lo] + (pos-lo)*(db[lo+1]-db[lo]));
+}
 #endif
 static void rc_drive(px_engine *e)
 {
@@ -1449,16 +1457,20 @@ static void rc_drive(px_engine *e)
 #if PX_OWN_FX
     if (t == PX_DRV_TUBE) {
         const uint8_t *q=p->p[PX_B_DRIVE];
-        /* The input poles slew inside tube_sample after a DRIVE edit. */
+        /* Extra drive before the donor's nonlinear stages, slewed with the normal drive controls. */
+        static const int8_t trim_db[5] = {-9, -18, -23, -25, -25};
+        e->drv_gain=db2lin(16*f01(q[0]));
+        e->tube_output_trim=drive_output_trim(trim_db, f01(q[0]));
         e->drv_mix=f01(q[1]); e->drv_level=f01(q[2]); e->drv_blend=f01(q[3]);
         return;
     }
     if (t == PX_DRV_RUSSIAN) {
         const uint8_t *q = p->p[PX_B_DRIVE];
-        float pot = f01(q[1]);
+        float pot = 1.0f - f01(q[1]);
         float resistance = 1500 + 100000 * (expf(4.39445f * pot)-1) / 80;
-        e->drv_gain = db2lin(9 + 39*f01(q[0]));
-        e->drv_level = 2*f01(q[2]);
+        e->drv_gain = db2lin(9 + 54*f01(q[0]));
+        static const int8_t trim_db[5] = {-28, -31, -29, -27, -24};
+        e->drv_level = 2*f01(q[2])*drive_output_trim(trim_db, f01(q[0]));
         e->drv_blend = f01(q[3]);
         e->drv_mix = 1-expf(-1/(4*sr*resistance*3.3e-9f));
         /* V7C: 470k feedback shunted by two series 1 nF caps.
@@ -2172,7 +2184,6 @@ static void rc_mod(px_engine *e)
         e->mod_depth = f01(q[1]);
         e->mod_fb = 0.5f*f01(q[2]);
         e->mod_mix = f01(q[4]);
-        bq_highpass(&e->mistress_hp,sr,300,0.7071068f);
         bq_lowpass(&e->mod_lp,sr,6000,0.7071068f);
         break;
 #endif
@@ -2878,7 +2889,7 @@ void px_engine_set(px_engine *e, const px_preset_t *p)
 #if PX_OWN_FX
     if (p->type[PX_B_MOD]==PX_MOD_MISTRESS || was.type[PX_B_MOD]==PX_MOD_MISTRESS) {
         memset(e->mod_buf,0,sizeof e->mod_buf);
-        bq_reset(&e->mod_lp); bq_reset(&e->mistress_hp);
+        bq_reset(&e->mod_lp);
         e->mod_w=0; e->mod_ph=0; e->mistress_pos=0;
         e->mistress_volume=e->mistress_target=db2lin((int)((p->p[PX_B_DRIVE][4]*18+50)/100)-12);
     }
@@ -3284,7 +3295,7 @@ static __attribute__((noinline)) void mistress_block(px_engine *e,float *x,int n
         e->mistress_pos+=0.015f*(pos-e->mistress_pos);
         float delay=e->sr*(0.0012f+0.0095f*e->mistress_pos);
         int k=(int)delay, w=e->mod_w;
-        float comb=bq_run(&e->mistress_hp,x[i])+e->mod_fb*e->mod_buf[(w-(int)(delay+0.5f))&511];
+        float comb=x[i]+e->mod_fb*e->mod_buf[(w-(int)(delay+0.5f))&511];
         e->mod_buf[w]=comb;
         float a=e->mod_buf[(w-k)&511], b=e->mod_buf[(w-k-1)&511];
         float wet=0.5f*bq_run(&e->mod_lp,comb+a+(delay-k)*(b-a));

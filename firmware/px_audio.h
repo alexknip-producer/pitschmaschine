@@ -575,8 +575,13 @@ static uint32_t a_encw;                                /* a_enc's wait for the o
 static uint8_t a_lpreal;                               /* the last request ran the blocks after the amp (a_lptp is theirs) */
 static uint8_t a_lpstuck;                              /* blocks in a row whose share stayed below the one asked */
 static uint8_t a_lpnew;                                /* blocks timed since the preset was set (up to 6) */
-/* the network's work in layers 0..s, in 1/1024 (px_nam_lp_share), in the RAM code window's free end (app.ld .bss_hi) */
+/* Work in layers 0..s, in 1/1024 (px_nam_lp_share). The BT image keeps this
+ * 46-byte table in main RAM to leave room for its hot DSP routines. */
+#ifdef OP_BT_AUDIO
+static uint16_t a_lpsh[PXN_NL];
+#else
 static uint16_t a_lpsh[PXN_NL] __attribute__((section(".bss.hi.a_lpsh")));
+#endif
 static uint32_t a_cl[2], a_cpk[2];                     /* v40.2: each core's load (%, smoothed) and peak since the preset was set */
 static void lp_job(uint32_t arg)
 {

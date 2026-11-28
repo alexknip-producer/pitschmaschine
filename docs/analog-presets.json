@@ -4,7 +4,7 @@
  "presets": [
   {
    "name": "RAT LEAD",
-   "v": 61,
+   "v": 62,
    "blocks": [
     {
      "block": "GT",
@@ -60,8 +60,8 @@
      "type": "RUSSIAN RAT",
      "params": [
       64,
-      54,
-      17,
+      46,
+      50,
       100,
       50
      ]
@@ -168,7 +168,7 @@
   },
   {
    "name": "RAT LOW B",
-   "v": 61,
+   "v": 62,
    "blocks": [
     {
      "block": "GT",
@@ -224,8 +224,8 @@
      "type": "RUSSIAN RAT",
      "params": [
       72,
-      70,
-      17,
+      30,
+      50,
       55,
       50
      ]
@@ -332,7 +332,7 @@
   },
   {
    "name": "TUBE EDGE",
-   "v": 61,
+   "v": 62,
    "blocks": [
     {
      "block": "GT",
@@ -389,7 +389,7 @@
      "params": [
       28,
       44,
-      34,
+      50,
       100,
       50
      ]
@@ -496,7 +496,7 @@
   },
   {
    "name": "TUBE BASS",
-   "v": 61,
+   "v": 62,
    "blocks": [
     {
      "block": "GT",
@@ -553,7 +553,7 @@
      "params": [
       60,
       30,
-      35,
+      50,
       42,
       50
      ]
@@ -660,7 +660,7 @@
   },
   {
    "name": "MIST SWEEP",
-   "v": 61,
+   "v": 62,
    "blocks": [
     {
      "block": "GT",
@@ -824,7 +824,7 @@
   },
   {
    "name": "MIST MATRIX",
-   "v": 61,
+   "v": 62,
    "blocks": [
     {
      "block": "GT",

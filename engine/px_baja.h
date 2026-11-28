@@ -210,7 +210,7 @@ static __attribute__((noinline)) float tube_sample(px_engine *e, float x)
         e->tube_z[i]=(i<2 ? x : -x)+e->tube_p[i]*y;
         x=y;
     }
-    float input=x*e->tube_p[5];
+    float input=x*e->tube_p[5]*e->drv_gain;
 float volume=e->drv_level, tone=e->drv_mix;
 float fTemp0 = 1.4844755009517758f + volume*(-0.8715014983099846f+-0.21164904363931136f*volume);
 float fVec0 = input;
@@ -272,5 +272,5 @@ float fVec0 = input;
 		e->tube_mem[3] = e->tube_mem[2]; e->tube_mem[2] = fRec11;
 		e->tube_mem[4] = fRec12;
 		e->tube_mem[29] = fVec0;
-		    return result;
+		    return result * e->tube_output_trim;
 }

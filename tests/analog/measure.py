@@ -51,10 +51,22 @@ for effect in range(3):
             assert np.allclose(y,(1-mix*.01)*dry+mix*.01*wet,atol=1e-6)
             if mix==50:
                 print(effect,f,'sum relative to stronger half dB', db(rms(y[22050:])/(.5*max(rms(wet[22050:]),rms(dry[22050:])))))
+# A short static comb with no feedback passes the five-string fundamental.
+low_b=.05*np.sin(2*np.pi*30.87*t)
+for matrix in [0,100]:
+    y=run(2,[0,0,0,matrix,100,67],low_b)
+    assert abs(db(rms(y[22050:])/rms(low_b[22050:])))<0.2
+# Brightness rises clockwise at settled settings on the same distorted input.
+high=.04*np.sin(2*np.pi*3000*t)
+rat_levels=[rms(run(0,[60,v,50,100],high)[22050:]) for v in [0,50,100]]
+assert rat_levels[0]<rat_levels[1]<rat_levels[2]
 for d,tone,vol in itertools.product([0,50,100],repeat=3):
     native=run(1,[d,tone,vol,100],x)
-    original=x.astype('f')
+    # 54.2 wraps the unmodified circuit in deterministic input and output trims.
+    original=(x * 10**(16*d/100/20)).astype('f')
     ref.reference(d*.01,tone*.01,vol*.01,original,len(x))
+    trim=np.interp(d,[0,25,50,75,100],[-9,-18,-23,-25,-25])
+    original *= 10**(trim/20)
     error=db(rms(native-original)/rms(original))
     print('reference error dB',d,tone,vol,round(error,1))
     assert error < -40

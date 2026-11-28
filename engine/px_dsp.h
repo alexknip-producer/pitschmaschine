@@ -303,7 +303,9 @@ typedef struct {
         struct { float tube_mem[33], tube_z[5], tube_p[6]; };
 #endif
     };
-    float drv_gain, drv_level, drv_blend, drv_bias, drv_off, drv_gate, drv_dcs, drv_dck, drv_shelf_lo, drv_mix;
+    float drv_gain, drv_level, drv_blend, drv_bias, drv_off, drv_gate, drv_dcs, drv_dck;
+    union { float drv_shelf_lo; float tube_output_trim; }; /* same smoothed slot, exclusive models */
+    float drv_mix;
     int   drv_clip, drv_tm, drv_np, drv_pre, drv_dcb;
 #if PX_OWN_FX
     float rat_last[2], rat_primitive[2], rat_mid, rat_filter, rat_input, parallel_mix;
@@ -332,7 +334,6 @@ typedef struct {
     float mod_buf[2048]; int mod_w;
     float mod_ph, mod_inc, mod_depth, mod_mix, mod_fb, mod_base, mod_sweep, mod_shape;
 #if PX_OWN_FX
-    px_bq mistress_hp;
     float mistress_volume, mistress_target, mistress_pos;
 #endif
     px_bq mod_lp;

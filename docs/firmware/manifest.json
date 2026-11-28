@@ -1,20 +1,20 @@
 {
-  "version": 61,
+  "version": 62,
   "packages": [
     {
       "model": "PocketX",
-      "product": "PocketX_961",
-      "file": "PocketX_961.fwsc",
+      "product": "PocketX_962",
+      "file": "PocketX_962.fwsc",
       "size": 676083,
-      "sha256": "55683163c35bb3ae4045277d137d34c74ff9811828b850dd5fbefee46d91778e"
+      "sha256": "e547e364997f0dd0349251991f5b5449864979a2f96f26b2b4b28a47e01681e2"
     },
     {
       "model": "BlackBox",
-      "product": "BlackBox_961",
-      "file": "BlackBox_961.fwsc",
+      "product": "BlackBox_962",
+      "file": "BlackBox_962.fwsc",
       "size": 676083,
-      "sha256": "7f140df53b49566c5aebfcd40cf99162bdabd8da3ec005355556ab8758c7acf8"
+      "sha256": "1b24d1d4c60b8609a0007f832e82c4e678bf53013786edba8ef1a0b8e6910ffa"
     }
   ],
-  "label": "v54.1"
+  "label": "v54.2"
 }
