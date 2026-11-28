@@ -176,6 +176,7 @@ int main(void)
             ok &= q.on[b] == (b & 1) && q.type[b] == ((b == PX_B_AMP || b == PX_B_DRIVE || b == PX_B_CAB) ? px_type_v34(b, b) : b);
         for (int i = 0; i < 55; i++) {                         /* delay TIME: moved to the v35 2 s scale */
             int want = (uint8_t)(i + 27);
+            if (i == PX_B_CAB * 5 + 3 || i == PX_B_CAB * 5 + 4) want = 0;
             if (i == PX_B_DELAY * 5) want = px_dly_time_v35(q.type[PX_B_DELAY], want);
             if (i == PX_B_GATE * 5 + PX_PATCH_LEVEL) want = 50;          /* v36: preset LEVEL, 0 dB */
             ok &= ((uint8_t *)q.p)[i] == (uint8_t)want;

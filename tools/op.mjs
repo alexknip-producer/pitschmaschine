@@ -21,6 +21,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const IMAGE = "openpocket-build";
 const native = Boolean(process.env.NATIVE || process.env.OP_IN_CONTAINER);
 const python = process.platform === "win32" ? ["py", "-3"] : ["python3"];
+const releaseBuild = "OP_BT=1 sh firmware/build.sh && cp firmware/openpocket-bt.bin firmware/openpocket.bin && cp build/bt/*.fwsc build/bt/manifest.json docs/firmware/";
 const OUTS = "firmware/openpocket.bin docs/firmware/*.fwsc docs/firmware/manifest.json";
 const TEST = "firmware/openpocket-midi-test.bin docs/firmware/midi-test/*.fwsc docs/firmware/midi-test/manifest.json";
 
@@ -85,11 +86,11 @@ const commands = {
     return bad;
   },
   image,
-  build: () => inContainer(["sh", "firmware/build.sh"]),
+  build: () => inContainer(["sh", "-c", releaseBuild]),
   ble: () => inContainer(["sh", "-c", "OP_BLE=1 sh firmware/build.sh && sha256sum firmware/openpocket-ble.bin build/ble/*.fwsc"]),   // the Bluetooth MIDI test image (docs/BLE-TEST.md)
   bt: () => inContainer(["sh", "-c", "OP_BT=1 sh firmware/build.sh && mkdir -p build/bt && sha256sum firmware/openpocket-bt.bin build/bt/*.fwsc | tee build/bt/SHA256SUMS"]),   // the Bluetooth audio test image (docs/BT-AUDIO-TEST.md)
   test: () => inContainer(["sh", "tests/run_tests.sh"]),
-  package: () => inContainer(["sh", "-c", `sh firmware/build.sh && mkdir -p build && sha256sum ${OUTS} > build/SHA256SUMS && cat build/SHA256SUMS`]),
+  package: () => inContainer(["sh", "-c", `${releaseBuild} && mkdir -p build && sha256sum ${OUTS} > build/SHA256SUMS && cat build/SHA256SUMS`]),
   "package-test": () => inContainer(["sh", "-c", `OP_CHANNEL=midi-test sh firmware/build.sh && mkdir -p build && sha256sum ${TEST} > build/SHA256SUMS-midi-test && cat build/SHA256SUMS-midi-test`]),
   clean() {
     for (const p of ["build", "firmware/build", "firmware/build-ble", "firmware/build-bt", "firmware/openpocket.bin", "firmware/openpocket-ble.bin", "firmware/openpocket-bt.bin", "firmware/openpocket-midi-test.bin", "docs/firmware/midi-test", "docs/firmware/manifest.json", "engine/px_render"]) {

@@ -12,9 +12,15 @@ let dragging = null;
 
 // ---- live editing (also what a learned MIDI control calls) ----
 let pendingParam = null, sendingParam = false;
+// GLIDE is PIT's sixth control. Its value lives in the spare fourth GT byte on the wire.
+function paramRow(p, b, k) {
+  if (k === 6 && typeOf(p, b).params[k]?.name === "TRACKING") return [p.p[6], 4];
+  return k === 5 && typeOf(p, b).params[k]?.name === "GLIDE" ? [p.p[6], 3] : [p.p[b], k];
+}
 export function sendParam(b, k, v) {
   if (!app.ed || comparing()) return;
-  app.st.preset.p[b][k] = v;
+  const [row, slot] = paramRow(app.st.preset, b, k);
+  row[slot] = v;
   pendingParam = { b, k, v };
   if (!sendingParam) flushParam();
 }
@@ -74,7 +80,7 @@ function renderHeader() {
   $("compare").disabled = !st.dirty && !cmp;
   $("compare").setAttribute("aria-pressed", cmp ? "true" : "false");
   $("compare").textContent = cmp ? "Back to my changes" : "Compare";
-  document.title = `${st.dirty ? "• " : ""}${slotName(st.slot)} ${st.preset.name} · ettorebox Editor`;
+  document.title = `${st.dirty ? "• " : ""}${slotName(st.slot)} ${st.preset.name} · pitschmaschine Editor`;
   $("view-sound").classList.toggle("comparing", cmp);
   for (const id of ["tiles", "block"]) $(id).inert = cmp;
   const lb = gateBlock(), lc = $("plvl");
@@ -294,7 +300,8 @@ function renderPage(fromPush) {
   }
   T.params.forEach((_, k) => {
     if (gtSplit(b, k)) { const v = p.p[b][k]; $("p3t").value = gtTone(v); $("p3p").value = gtPickup(v); return; }
-    const c = $(`p${k}`), v = p.p[b][k];
+    const [row, slot] = paramRow(p,b,k);
+    const c = $(`p${k}`), v = row[slot];
     if (c.type === "range") { if (!(fromPush && (c.dataset.held || (document.activeElement === c && pendingParam)))) c.value = v; }
     else if (c.tagName === "SELECT") { const o = optionOf(paramChoices(b, p.type[b], k, T.params[k]), v); c.value = o.value; }
     showVal(k);
@@ -311,7 +318,8 @@ function showVal(k) {
     c.style.setProperty("--p", `${v}%`);
     c.setAttribute("aria-valuetext", t || String(v));
   } else if (c.classList.contains("seg")) {
-    const cur = optionOf(choices(param), p.p[b][k]);
+    const [row, slot] = paramRow(p, b, k);
+    const cur = optionOf(choices(param), row[slot]);
     for (const r of c.children) { const is = +r.dataset.v === cur.value; r.setAttribute("aria-checked", is ? "true" : "false"); r.tabIndex = is ? 0 : -1; }
   }
 }
@@ -319,6 +327,17 @@ function showVal(k) {
 function renderNote() {
   const box = $("blocknote"), b = app.focus, p = app.st.preset;
   box.textContent = "";
+  const type = typeOf(p, b);
+  if (type.name === "HARMONIZER" && type.params[2]?.name === "SCALE") {
+    box.hidden = false;
+    const scale = type.params[2].texts?.[p.p[b][2]];
+    box.append(h("p", { class: "dim", text: scale === "FIXED"
+      ? "FIXED shifts the selected interval in semitones. Choose a scale to track single notes."
+      : "Play single notes. The key and scale set the harmony. Both third options follow the scale." }));
+    if (scale !== "FIXED" && type.params[6]?.name === "TRACKING")
+      box.append(h("p", { class: "dim", text: "BASS tracks down to low B on a five-string bass. GLIDE sets the slide time for both harmony voices." }));
+    return;
+  }
   const kind = ["nam", "ir"].find((k) => app.refs[k] && app.refs[k].b === b && app.refs[k].t === p.type[b]);
   box.hidden = !kind;
   if (!kind) return;

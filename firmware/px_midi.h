@@ -693,7 +693,7 @@ static int px_midi_cc_apply(px_preset_t *p, uint32_t cc, uint32_t val, uint32_t 
     case PXM_TYPE:
         v = pxm_type_from_cc(val, (uint32_t)px_ntypes(t.blk));
         if (p->type[t.blk] == v) return 0;
-        p->type[t.blk] = (uint8_t)v;
+        px_preset_set_type(p, t.blk, (uint8_t)v);
         return 1;
     case PXM_PARAM:
         v = pxm_from_cc(val);

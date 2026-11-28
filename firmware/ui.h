@@ -100,9 +100,9 @@ static struct {
     int info_b, info_t, info_on, info_m;
     int blk, type, np, item, mode, on;
 #if PX_OWN_FX
-    uint8_t val[PX_NPAR + 1];          /* (test build 53: the GT page's six rows) */
+    uint8_t val[PX_NPAR + 2];          /* (test build 53: the GT page's six rows) */
 #else
-    uint8_t val[PX_NPAR];
+    uint8_t val[PX_NPAR + 2];
 #endif
     int hint, amp_ld, row_ld; uint32_t bnum;
     char status[12]; int status_kind;
@@ -117,10 +117,10 @@ static int ui_np(void) { return px_nparams((int)ui_blk, PRESET.type[ui_blk]); }
 #define UI_GT_ROWS ((int)PX_GT_INPUT + 2)
 static int ui_gt_row(int r) { return ui_blk == PX_B_GATE && r >= (int)PX_GT_TONE ? r : -1; }   /* 3, 4, 5, else -1 */
 static int ui_nrows(void) { return ui_blk == PX_B_GATE ? UI_GT_ROWS : ui_np(); }
-static uint32_t ui_row_h(void) { return ui_nrows() > PX_NPAR ? UI_ROW_S : E_ROW; }
+static uint32_t ui_row_h(void) { return ui_nrows() == 7 ? E_ROW : ui_nrows() > PX_NPAR ? UI_ROW_S : E_ROW; }
 #define UI_RH ui_row_h()                              /* (a row's height, its bar's place in it, the rows drawn) */
 #define UI_BAR_DY (ui_row_h() == E_ROW ? 24u : 20u)   /* (25 px rows: the bar right under the value) */
-#define UI_NROWS (ui_nrows() > PX_NPAR ? ui_nrows() : PX_NPAR)
+#define UI_NROWS (ui_nrows() == 7 ? 5 : ui_nrows() > PX_NPAR ? ui_nrows() : PX_NPAR)
 static int ui_nitems(void) { return 2 + ui_nrows(); }  /* 0 = type, 1 = on/off, 2.. = parameters (GT: its six rows) */
 #else
 #define UI_RH E_ROW
@@ -291,6 +291,7 @@ static void ui_src(char *t, uint32_t s)                /* a learned control's na
 static int ui_row_nums(uint32_t item, uint32_t *dsw, uint32_t *dval)   /* a row's numbers: 1 a setting, 0 ON, -1 none (MODEL) */
 {
     if (item == 1u) { *dsw = PXM_CC_TOGGLE0 + ui_blk; *dval = PXM_CC_ON0 + ui_blk; return 0; }
+    if (ui_blk == PX_B_PITCH && item >= 2u + PX_NPAR) return -2;
     if (item >= 2u && ui_gt_row((int)item - 2) >= 0) return -2;   /* (test build 53: GTR TONE, PICKUP, INPUT: none) */
     if (item >= 2u) { *dsw = *dval = px_cc_param(ui_blk, item - 2u); return 1; }
     return -1;
@@ -943,11 +944,12 @@ static UI_SMALL void draw_live(int force)
             const uint32_t sn = sv ? i : b[i] - PX_NBLK, on = px_sc.cur == sn, sel = sv && sn == sc_sel;
             const int e = px_midi_pl_row(cur_preset, PXM_CC_SCENE0 + sn, 0xFFu);
             const char *const nm = px_scn[sn];
+            static const uint16_t scene_color[4] = {0xFFFF, 0xFFE0, 0x07E0, 0xCAFF};
             px_scene_label(l, sn, cols != 2u);          /* (its name; else "SCENE 2", "SC 2" three across) */
             if (!sv || e >= 0) ui_src(u, sv ? mid_pl[e].src : c[i]);
             lv_tile(i, x, y, w, 0x80000000u | sn << 24 | on << 23 | sel << 22 | (uint32_t)((nm[0] + 3 * nm[1] + 7 * nm[2]) & 0xFF) << 8 |
                     (uint32_t)(e >= 0 ? mid_pl[e].src : 255),
-                    on ? UI_ACC : C_OFF, on ? BLK : UI_TXT, l, r, u);
+                    on ? scene_color[sn] : C_OFF, on ? BLK : scene_color[sn], l, r, u);
             if (sv) {                                  /* (the knob's: a ring) */
                 const uint16_t rc = sel ? WHT : UI_BG;
                 lcd_rect(x, y - 2u, w, 1, rc); lcd_rect(x, y + 47u, w, 1, rc);
@@ -1085,16 +1087,17 @@ static const char *ui_row_name(int k)                  /* a row's label (the GT 
     static const char *const GT[3] = {"GTR TONE", "PICKUP", "INPUT"};
     return ui_gt_row(k) >= 0 ? GT[k - (int)PX_GT_TONE] : px_param_name((int)ui_blk, PRESET.type[ui_blk], k);
 }
-static uint32_t ui_row_v(int k) { return ui_gt_row(k) >= 0 ? ui_gt_get(k) : PRESET.p[ui_blk][k]; }
+static uint32_t ui_row_v(int k) { return ui_gt_row(k) >= 0 ? ui_gt_get(k) : *px_param_slot(&PRESET, ui_blk, k); }
 #define UI_ROW_NAME(k) ui_row_name(k)
 #define UI_NP_ROWS ui_nrows()
 #else
 #define UI_ROW_NAME(k) px_param_name((int)ui_blk, PRESET.type[ui_blk], k)
 #define UI_NP_ROWS ui_np()
 #endif
+static int row_offset(int item) { return ui_np() == 7 && item > 6 ? item - 6 : 0; }
 static void draw_bar(int k)            /* value + bar: the only thing that moves while adjusting */
 {
-    uint32_t y = E_P0 + (uint32_t)k * UI_RH;
+    uint32_t y = E_P0 + (uint32_t)(k-row_offset(ui_item)) * UI_RH;
     int sel = (UI_PAGE && (int)ui_item == k + 2), ed = sel && ui_mode == M_EDIT, t = PRESET.type[ui_blk];
     int ln = ui_list_n((int)ui_blk, t, k), ld = ui_loading_row(k);
     uint16_t bg = sel ? C_CARD : UI_BG, vc = ld ? UI_DIM : ed ? UI_ACC : UI_TXT;   /* (the new name stays grey until it plays) */
@@ -1114,7 +1117,7 @@ static void draw_bar(int k)            /* value + bar: the only thing that moves
         return;
     }
 #endif
-    uint32_t v = PRESET.p[ui_blk][k]; if (v > 100u) v = 100u;
+    uint32_t v = *px_param_slot(&PRESET, ui_blk, k); if (v > 100u) v = 100u;
     char b[16];
     uc.val[k] = (uint8_t)v;
     if (ln) {                          /* "MODEL 6/14", the name, one segment per filled item */
@@ -1143,7 +1146,7 @@ static void draw_bar(int k)            /* value + bar: the only thing that moves
 }
 static void draw_row(int k)            /* one full setting row */
 {
-    uint32_t y = E_P0 + (uint32_t)k * UI_RH;
+    uint32_t y = E_P0 + (uint32_t)(k-row_offset(ui_item)) * UI_RH;
     if (k >= UI_NP_ROWS) { lcd_rect(0, y, 240, UI_RH, UI_BG); return; }
     int sel = (UI_PAGE && (int)ui_item == k + 2);
     uint16_t bg = sel ? C_CARD : UI_BG;
@@ -1177,10 +1180,10 @@ static void draw_item(int it)
 static void draw_edit(int force)
 {
     int type = PRESET.type[ui_blk], np = ui_np(), on = PRESET.on[ui_blk] != 0;
-    if (force || uc.blk != (int)ui_blk || uc.type != type) {
+    if (force || uc.blk != (int)ui_blk || uc.type != type || row_offset(uc.item) != row_offset(ui_item)) {
         draw_band(1); draw_type();
         lcd_rect(0, E_TYPE_Y + 26u, 240, E_P0 - E_TYPE_Y - 26u, UI_BG);
-        for (int k = 0; k < UI_NROWS; k++) draw_row(k);
+        for (int k = 0; k < UI_NROWS; k++) draw_row(k+row_offset(ui_item));
         lcd_rect(0, E_P0 + UI_NROWS * UI_RH, 240, F_Y - (E_P0 + UI_NROWS * UI_RH), UI_BG);
         uc.blk = (int)ui_blk; uc.type = type; uc.np = np; uc.item = (int)ui_item; uc.mode = (int)ui_mode; uc.on = on;
         return;
@@ -1192,11 +1195,11 @@ static void draw_edit(int force)
         draw_item((int)ui_item);
     }
     if (uc.on != on || uc.bnum != cur_preset) { draw_band(1); uc.on = on; }
-    if (np > 0 && ui_loading_row(0) != uc.row_ld) draw_row(0);
+    if (!row_offset(ui_item) && np > 0 && ui_loading_row(0) != uc.row_ld) draw_row(0);
 #if PX_OWN_FX
-    for (int k = 0; k < ui_nrows(); k++) if (uc.val[k] != ui_row_v(k)) draw_bar(k);   /* (test build 53: the GT page's six) */
+    for (int k = row_offset(ui_item); k < ui_nrows() && k < row_offset(ui_item)+UI_NROWS; k++) if (uc.val[k] != ui_row_v(k)) draw_bar(k);   /* (test build 53: the GT page's six) */
 #else
-    for (int k = 0; k < np; k++) if (uc.val[k] != PRESET.p[ui_blk][k]) draw_bar(k);
+    for (int k = row_offset(ui_item); k < np && k < row_offset(ui_item)+UI_NROWS; k++) if (uc.val[k] != *px_param_slot(&PRESET, ui_blk, k)) draw_bar(k);
 #endif
 }
 
@@ -1310,7 +1313,7 @@ static void ui_knob(int dd, int fast)
     } else if (ui_mode == M_EDIT) {
         if (ui_item == 0u) {
             int nt = px_ntypes((int)ui_blk);
-            PRESET.type[ui_blk] = (uint8_t)((PRESET.type[ui_blk] + nt + dd) % nt);
+            px_preset_set_type(&PRESET, ui_blk, (PRESET.type[ui_blk] + nt + dd) % nt);
 #if PX_OWN_FX
         } else if (ui_gt_row((int)ui_item - 2) >= 0) {
             ui_gt_step((int)ui_item - 2, dd);           /* test build 53: GTR TONE, PICKUP, INPUT */
@@ -1319,14 +1322,18 @@ static void ui_knob(int dd, int fast)
             int k = (int)ui_item - 2, t = PRESET.type[ui_blk], ln = ui_list_n((int)ui_blk, t, k);
             if (ln) {                                  /* one filled item a detent, at any speed; it stops at the ends */
                 char nm[12];
-                for (int i = ui_list_of((int)ui_blk, PRESET.p[ui_blk][k]) + dd; i >= 0 && i < ln; i += dd)
-                    if (ui_list_name((int)ui_blk, i, nm)) { PRESET.p[ui_blk][k] = (uint8_t)ui_list_val((int)ui_blk, i); break; }
+                for (int i = ui_list_of((int)ui_blk, *px_param_slot(&PRESET, ui_blk, k)) + dd; i >= 0 && i < ln; i += dd)
+                    if (ui_list_name((int)ui_blk, i, nm)) { *px_param_slot(&PRESET, ui_blk, k) = (uint8_t)ui_list_val((int)ui_blk, i); break; }
                 return;
             }
-            int v = PRESET.p[ui_blk][k] + dd * (fast ? 5 : 1);
+            int v = *px_param_slot(&PRESET, ui_blk, k) + dd * (fast ? 5 : 1);
+            if (ui_blk == PX_B_PITCH && t == PX_PIT_HARMONY) {
+                if (k == PX_HARM_TRACKING) v = dd > 0 ? 100 : 0;
+                else if (k < PX_NPAR && k != 1) v = px_harm_step(k,*px_param_slot(&PRESET,ui_blk,k),dd);
+            }
             if (v < 0) v = 0;
             if (v > 100) v = 100;
-            PRESET.p[ui_blk][k] = (uint8_t)v;
+            *px_param_slot(&PRESET, ui_blk, k) = (uint8_t)v;
         }
     }
 }

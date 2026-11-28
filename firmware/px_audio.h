@@ -183,7 +183,7 @@ static __attribute__((noinline)) void a_eq_run(float *z, float *b)   /* (RAM cod
 #if OP_BT_AUDIO
 /* output, 24-bit right-aligned, in the RAM code window's free end (app-bt.ld .bss_hi), where test builds 12 and 13 kept two
  * slots against the callbacks' order; v42's px_aorder.h sends each block in its own interrupt whichever callback comes first */
-static int32_t a_res[A_FR] __attribute__((section(".bss.hi.a_res"), aligned(8)));
+static int32_t a_res[A_FR] __attribute__((section(".pool.tail.a_res"), aligned(8)));
 static volatile uint32_t a_en_s[5];                    /* the entries by the flags they find (the log's isr line, EN) */
 #else
 static int32_t a_res[A_FR];                            /* output, 24-bit right-aligned */
@@ -274,7 +274,7 @@ static const float bt_gain = 0.5f;                     /* -6 dB: the phone's own
 /* this block's music, filled by CPU0 (a_bt_fill), read by whichever core runs dsp_out. Test build 17: in .bss_hi, far above the
  * radio's 64 KB window; up to test build 16 it lay beside the ring, inside the window, and CPU1 cleared and read it in every
  * block (app-bt.ld .data_hi says why that matters) */
-static float bt_mix[A_FR] __attribute__((section(".bss.hi.bt_mix")));
+static float bt_mix[A_FR] __attribute__((section(".bss.audio.bt_mix")));
 static float bt_side[A_FR];                            /* test build 42: the music's side, (L - R) / 2: + left, - right in STEREO */
 #endif
 

@@ -2,7 +2,7 @@
 // OpenPocket — the web editor's protocol over WebMIDI (docs/EDITOR-PROTOCOL.md; the pedal side: firmware/px_editor.h).
 // Request / reply, one at a time; STATE frames the pedal pushes while watched go to onState.
 
-import { PORT_RE } from "./pxota.js";
+import { portPairs } from "./pxota.js";
 import { pack7, SLOT_BYTES } from "./pxnam.js";
 import { IR_BYTES, IR_CHUNK } from "./pxir.js";
 
@@ -120,13 +120,9 @@ export class Editor {
     return p;
   }
 
-  // the first OpenPocket port that answers INFO
+  // The editor and installer share USB-MIDI port matching.
   async connect() {
-    const outs = [...this.access.outputs.values()];
-    for (const input of this.access.inputs.values()) {
-      if (input.state === "disconnected" || !PORT_RE.test(input.name || "")) continue;
-      const output = outs.find((o) => o.name === input.name) || (outs.length === 1 ? outs[0] : null);
-      if (!output) continue;
+    for (const { input, output } of portPairs(this.access)) {
       try { await input.open(); await output.open(); } catch (_) { continue; }
       this.link = { input, output };
       input.onmidimessage = (ev) => this._onMessage(ev.data);
@@ -152,7 +148,7 @@ export class Editor {
 
   // ---- the catalogue: blocks, types, parameter names and value texts (cached per firmware) ----
   async catalog(progress = () => {}) {
-    const key = `openpocket-cat-${this.info.identity}-${this.info.version}`;
+    const key = `openpocket-cat-${this.info.proto}-${this.info.identity}-${this.info.version}`;
     try { const c = JSON.parse(localStorage.getItem(key) || "null"); if (c && c.blocks && c.blocks.length === this.info.nblk) { this.cat = c; if (this.hasNam) await this.namTexts(); if (this.hasIr) await this.irTexts(); return c; } } catch (_) { }
     const blocks = [];
     for (let b = 0; b < this.info.nblk; b++) {
@@ -440,10 +436,14 @@ export class Editor {
 }
 
 // ---- preset files (JSON, blocks and types by name) ----
+const harmonyFormat = (type) => type?.params[6]?.name === "TRACKING" ? 55 : type?.params[5]?.name === "GLIDE" ? 45 : type?.params[0]?.texts?.includes("+2OCT") ? 44 : type?.params.length === 5 ? 43 : 36;
+const harmonyRemap = (v, from, to) => Math.ceil(Math.min(to - 1, Math.floor(v * from / 101)) * 101 / to);
+
 export function presetToJSON(q, cat, slot) {
+  const harmony = cat.blocks.find((b) => b.label === "PIT")?.types.find((t) => t?.name === "HARMONIZER");
   return {
     slot: slot === undefined ? undefined : slot + 1,
-    v: 36,                                                       // v36 (preset LEVEL); v35 scales (delay TIME up to 2 s)
+    v: harmonyFormat(harmony),
     name: q.name,
     blocks: cat.blocks.map((b, i) => ({ block: b.label, on: !!q.on[i], type: b.types[q.type[i]] ? b.types[q.type[i]].name : q.type[i], params: [...q.p[i]] })),
     order: q.order.map((i) => cat.blocks[i] ? cat.blocks[i].label : i),
@@ -479,7 +479,18 @@ export function presetFromJSON(o, cat, base) {
       const v = Number(ob.params[k]);
       if (Number.isFinite(v)) q.p[i][k] = Math.max(0, Math.min(100, Math.round(v)));
     }
+    if (!(o.v >= 46) && ob.block === "CAB") q.p[i][4] = 0;
+    if (!(o.v >= 45) && ob.block === "CAB") q.p[i][3] = 0;
     if (!(o.v >= 36) && ob.block === "GT") q.p[i][2] = 50;           // before v36: no preset LEVEL (0 dB)
+    const type = cat.blocks[i].types[t];
+    if (ob.block === "PIT" && type?.name === "HARMONIZER") {
+      if (!(o.v >= 43)) q.p[i].fill(0, 2);
+      const from = o.v >= 44 ? 22 : 10, to = harmonyFormat(type) >= 44 ? 22 : 10;
+      if (from !== to) {
+        q.p[i][0] = harmonyRemap(q.p[i][0], from, to);
+        q.p[i][4] = harmonyRemap(q.p[i][4], from + 1, to + 1);
+      }
+    }
     if (!(o.v >= 35) && ob.block === "DLY" && cat.blocks[i].types[q.type[i]] && cat.blocks[i].types[q.type[i]].name !== "REVERSE") {
       const old = q.p[i][0], now = dlyTimeV35(old);                // a file from before v35: TIME was 20..1000 ms
       if (now !== old) { q.p[i][0] = now; warn.push(`DLY: TIME ${old} (before v35) -> ${now}, same delay`); }
@@ -489,6 +500,13 @@ export function presetFromJSON(o, cat, base) {
     const ord = o.order.map((l) => typeof l === "number" ? l : byLabel.get(l));
     if (ord.length === q.order.length && new Set(ord).size === ord.length && ord.every((x) => x !== undefined && x >= 0 && x < q.order.length)) q.order = ord;
     else warn.push("block order not usable: default order kept");
+  }
+  // The OpenPocket prototypes kept these knobs in the unused GT bytes.
+  if (o.v >= 43 && o.v <= 46 && cat.blocks.some(b => b.types.some(t => harmonyFormat(t) === 55))) {
+    const gate = byLabel.get("GT"), cab = byLabel.get("CAB");
+    q.p[cab][3] = o.v >= 45 ? q.p[gate][3] : 0;
+    q.p[cab][4] = o.v >= 46 ? q.p[gate][4] : 0;
+    q.p[gate][3] = q.p[gate][4] = 0;
   }
   return { preset: q, warn };
 }

@@ -49,8 +49,8 @@ static uint32_t uad_lo = 52u, uad_hi = 108u, uad_prime = 80u, uad_tgt = 208u;
 #endif
 #endif
 #if OP_BT_AUDIO   /* ettorebox: the MIDI port's name (docs/pxota.js PORT_RE knows it) */
-#define FELUCCA_USB_PRODUCT "ettorebox"
-#define FELUCCA_USB_MANUFACTURER "ettorebox"
+#define FELUCCA_USB_PRODUCT "pitschmaschine"
+#define FELUCCA_USB_MANUFACTURER "pitschmaschine"
 #else
 #define FELUCCA_USB_PRODUCT "OpenPocket"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"

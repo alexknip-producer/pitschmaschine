@@ -270,7 +270,7 @@ static UI_SMALL void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, a
         break;
     }
     case ED_TEXTS: {
-        if (n < 3u || a[0] >= PX_NBLK || a[1] >= (uint32_t)px_ntypes(a[0]) || a[2] >= PX_NPAR) return;
+        if (n < 3u || a[0] >= PX_NBLK || a[1] >= (uint32_t)px_ntypes(a[0]) || a[2] >= (uint32_t)px_nparams(a[0], a[1])) return;
         char t[12];
         ed_b(a[0]); ed_b(a[1]); ed_b(a[2]);
         for (i = 0; i <= 100u; i++) {
@@ -286,15 +286,15 @@ static UI_SMALL void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, a
         if (n < 4u || a[0] >= PX_NBLK) return;
         uint32_t b = a[0], v = a[3];
         if (a[1] == 0u) {
-            if (a[2] >= PX_NPAR) return;
-            PRESET.p[b][a[2]] = (uint8_t)(v > 100u ? 100u : v);
-            v = PRESET.p[b][a[2]];
+            if (a[2] >= PX_NPAR && a[2] >= (uint32_t)px_nparams(b, PRESET.type[b])) return;
+            if (v > 100u) v = 100u;
+            *px_param_slot(&PRESET, b, a[2]) = (uint8_t)v;
         } else if (a[1] == 1u) {
             PRESET.on[b] = (uint8_t)(v ? 1u : 0u);
             v = PRESET.on[b];
         } else if (a[1] == 2u) {
             uint32_t nt = (uint32_t)px_ntypes((int)b);
-            PRESET.type[b] = (uint8_t)(v < nt ? v : nt - 1u);
+            px_preset_set_type(&PRESET, (int)b, (uint8_t)(v < nt ? v : nt - 1u));
             v = PRESET.type[b];
             ed_ui_fix();
         } else return;

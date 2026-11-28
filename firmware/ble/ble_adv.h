@@ -24,7 +24,7 @@ static uint8_t ble_adv_data[] = {
     0x00, 0xC7, 0xC4, 0x4E, 0xE3, 0x6C, 0x51, 0xA7, 0x33, 0x4B, 0xE8, 0xED, 0x5A, 0x0E, 0xB8, 0x03,
 };
 #if OP_BT_AUDIO
-static uint8_t ble_scan_rsp[] = { 10, 0x09, 'e','t','t','o','r','e','b','o','x' };
+static uint8_t ble_scan_rsp[] = { 14, 0x09, 'p','i','t','s','c','h','m','a','s','c','h','i','n','e' };
 #else
 static uint8_t ble_scan_rsp[] = { 11, 0x09, 'O','p','e','n','P','o','c','k','e','t' };
 #endif

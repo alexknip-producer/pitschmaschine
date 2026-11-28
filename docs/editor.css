@@ -585,3 +585,10 @@ a.tone-u[href] { text-decoration: underline; }
 .sc-grid input { inline-size: 20px; block-size: 20px; accent-color: var(--acc); }
 .sc-grid .sc-tone { min-block-size: 30px; padding-inline: 6px; font-size: 0.75rem; }   /* (test build 53: a scene's tone) */
 .sc-forget { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.sc-b[data-scene="0"] { --scene-color: white; }
+.sc-b[data-scene="1"] { --scene-color: #ffe300; }
+.sc-b[data-scene="2"] { --scene-color: #58ec70; }
+.sc-b[data-scene="3"] { --scene-color: #ce82ff; }
+.sc-b .sc-n { color: var(--scene-color); }
+.sc-b.on { border-color: var(--scene-color); }

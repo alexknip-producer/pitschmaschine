@@ -102,8 +102,18 @@ typedef struct {
     uint8_t order[PX_NBLK];        /* processing (and display) order: a permutation of the block indices */
 } px_preset_t;
 
+/* Sixth logical PIT parameter uses a spare byte in the existing preset and SysEx layout. */
+enum { PX_HARM_GLIDE = PX_NPAR, PX_HARM_TRACKING, PX_GLIDE_SLOT = 3, PX_TRACKING_SLOT = 4 };
+static inline uint8_t *px_param_slot(px_preset_t *p, int b, int k)
+{
+    if (b == PX_B_PITCH && k == PX_HARM_GLIDE) return &p->p[PX_B_CAB][PX_GLIDE_SLOT];
+    if (b == PX_B_PITCH && k == PX_HARM_TRACKING) return &p->p[PX_B_CAB][PX_TRACKING_SLOT];
+    return &p->p[b][k];
+}
+
 void px_order_default(uint8_t *order);
 int  px_order_valid(const uint8_t *order);   /* 1 = a permutation of 0..PX_NBLK-1 */
+void px_preset_set_type(px_preset_t *p, int blk, uint8_t type);
 
 /* ------------------------------------------------------------ UI catalog --- */
 const char *px_block_label(int blk);
@@ -118,6 +128,8 @@ int         px_type_v34(int blk, int old);   /* presets saved before v34: old ty
 int         px_dly_time_v35(int type, int v);   /* presets saved before v35: delay TIME (20..1000 ms) -> today's knob */
 int         px_dly_value_for_ms(int type, float ms);   /* the TIME value nearest to a delay of ms (MIDI clock sync) */
 int         px_param_text(int blk, int type, int k, int v, char *buf8);
+int         px_harm_value_v43(int voice2, int v);    /* legacy interval knob to the extended range */
+int         px_harm_step(int k, int v, int step);     /* one menu choice per encoder detent */
 int         px_preset_count(void);
 /* NAM models: the MODEL knob (0..100) <-> model 0..PX_NAM_N-1 (factory first, then the user slots) */
 int         px_nam_model(int v);
@@ -163,6 +175,7 @@ typedef struct { float b0, b1, b2, a1, a2, z1, z2; } px_bq;
 typedef struct { float b0, b1, a1, z; } px_op;      /* first-order section (RC) */
 typedef struct { float x[6], y[6]; } px_hb;           /* v38: a half-band filter's all-pass sections (x2 up or down) */
 
+#define PX_HARM_HISTORY 128
 #define PX_PS_N 2048                   /* pitch shifter buffer (46 ms) */
 #if PX_OWN_FX
 #define PX_LO_DEC 8                    /* LOW OCTAVE: its low band at sr / 8 (5.5 kHz) */
@@ -215,7 +228,17 @@ typedef struct {
     float cmp_env, cmp_slow, cmp_att, cmp_rel, cmp_k, cmp_make, cmp_mix, cmp_sw, cmp_thr, cmp_rise, cmp_slowk;
     /* pitch: delay-line shifters (2 voices) + analog octaver */
     float ps_buf[PX_PS_N]; int ps_w, ps_nv;
-    float ps_ph[2], ps_inc[2], ps_W[2], ps_lvl[2], ps_off[2][2], ps_dry, ps_r, ps_rt, ps_glide, ps_invW;
+    float ps_ph[2], ps_inc[2], ps_lvl[2], ps_off[2][2], ps_dry, ps_r;
+    /* Tracked harmony and the fixed delay-line shifters are mutually exclusive. */
+    union {
+        struct { float ps_W[2], ps_rt, ps_glide, ps_invW; };
+        struct { float target_inc[2], step[2]; int remaining[2]; } harm_glide;
+    };
+    struct {
+        float history[2 * PX_HARM_HISTORY];
+        float sum, lp, period, gain;
+        uint8_t phase, head, filled, hop, misses, note, tracking, second_active, pending_note;
+    } harm;
     px_bq oct_lp, oct_lp2, oct_sublp, oct_sublp2, oct_bp, oct_uphp;
     float oct_env, oct_ff, oct_ff2, oct_prev, oct_dry, oct_s1, oct_s2, oct_up;
     /* special fx */

@@ -21,7 +21,7 @@
 #define ST_NSLOT   52u
 #define ST_SLOT    112u
 #define ST_S0N     34u                          /* slots in sector 0: 16 + 34 * 112 = 0xEF0 < 0xF00 */
-#define ST_VER     5u          /* 5: v36 (preset LEVEL); 4: v35 (delay TIME up to 2 s); 3: v34 (amp / drive / cab types renumbered); 2: v29; 1: v25 */
+#define ST_VER     6u          /* 5: v36 (preset LEVEL); 4: v35 (delay TIME up to 2 s); 3: v34 (amp / drive / cab types renumbered); 2: v29; 1: v25 */
 #define ST1_NSLOT  42u                          /* format 1 (v25..v28) */
 #define ST1_SLOT   96u
 #define ST1_S0N    38u
@@ -363,6 +363,16 @@ static void st_load(void)
 #endif
     if (best && bh.ver < 3u) st_types_v34();        /* saved before v34: the old amp / drive / cab numbers */
     if (best && bh.ver < 4u) st_time_v35();         /* saved before v35: delay TIME on the 1 s scale */
+    if (best && bh.ver < 6u) for (uint32_t slot=0;slot<ST_NSLOT;slot++) {
+        if (st_slot[slot][sizeof(px_preset_t)] != ST_MARK) continue;
+        px_preset_t *q=(px_preset_t *)(void *)st_slot[slot];
+        q->p[PX_B_CAB][3]=q->p[PX_B_CAB][4]=0;
+        if (q->type[PX_B_PITCH]==PX_PIT_HARMONY) {
+            uint8_t *v=q->p[PX_B_PITCH];
+            v[0]=px_harm_value_v43(0,v[0]);
+            v[2]=v[3]=v[4]=0;
+        }
+    }
     if (best && bh.ver < 5u) st_level_v36();        /* saved before v36: preset LEVEL = 0 dB */
 }
 

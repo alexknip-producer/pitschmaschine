@@ -18,7 +18,7 @@
 #endif
 #define FELUCCA_ID "FM-1_900"
 /* the Bluetooth audio test build (docs/BT-AUDIO-TEST.md): its boot text and its id for the second core's bar (app_main) */
-#define BT_TEST_BUILD 54
+#define BT_TEST_BUILD 55
 #define BT_STR_(x) #x
 #define BT_STR(x) BT_STR_(x)
 #define BT_TEST_BUILD_TEXT BT_STR(BT_TEST_BUILD)
@@ -363,7 +363,7 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PH_DIR  (*(volatile uint32_t *)0x501C8u)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
-#define OP_VERSION_NUM "42"
+#define OP_VERSION_NUM "55"
 #endif
 #ifndef OP_TAG
 #define OP_TAG ""
@@ -815,8 +815,8 @@ static void app_main(void)
     /* boot screen with the version: shows which image is running */
     lcd_rect(0,0,240,240,UI_BG);
 #if OP_BT_AUDIO   /* ettorebox (beta 52): its own name, the OpenPocket version it is built on */
-    ft_box(0, 98, 240, "ETTOREBOX", &FT_MD, UI_ACC, UI_BG, 1);
-    ft_box(0, 126, 240, "BETA " BT_TEST_BUILD_TEXT "  OPENPOCKET " OP_VERSION, &FT_SM, UI_DIM, UI_BG, 1);
+    ft_box(0, 98, 240, "pitschmaschine", &FT_MD, UI_ACC, UI_BG, 1);
+    ft_box(0, 126, 240, OP_VERSION, &FT_SM, UI_DIM, UI_BG, 1);
 #else
     ft_box(0, 98, 240, "OPENPOCKET", &FT_MD, UI_ACC, UI_BG, 1);
 #endif
@@ -929,7 +929,7 @@ static void app_main(void)
             for (int i = 0; i < 120; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }   /* 12 s */
             lcd_rect(0, 0, 240, 240, UI_BG);
 #if OP_BT_AUDIO
-            ft_box(0, 98, 240, "ETTOREBOX", &FT_MD, UI_ACC, UI_BG, 1);
+            ft_box(0, 98, 240, "pitschmaschine", &FT_MD, UI_ACC, UI_BG, 1);
             ft_box(0, 126, 240, "BETA " BT_TEST_BUILD_TEXT " SAFE MODE", &FT_SM, UI_DIM, UI_BG, 1);
 #else
             ft_box(0, 98, 240, "OPENPOCKET", &FT_MD, UI_ACC, UI_BG, 1);

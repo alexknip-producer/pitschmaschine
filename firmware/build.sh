@@ -73,7 +73,8 @@ HOTRAM=1; [ -n "$OP_BT" ] && HOTRAM=0
 # 7, engine/px_nam_factory.h PXN_KEEP), 59,872 bytes of flash for the LE central role; the others play the closest kept one
 [ -n "$OP_BT" ] && DSPDEF="$DSPDEF -DPXN_KEEP=0x93u"
 INC="-I$HERE/inc -I$HERE/../engine"
-$CC $FP -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function $DSPDEF $BLEDEF -DOP_GUARD_STACK=$GUARD_STACK $INC \
+UISIZE=-Os; [ -n "$OP_BT" ] && UISIZE=-Oz
+$CC $FP $UISIZE -ffunction-sections -fno-builtin -Wall -Wno-unused-function $DSPDEF $BLEDEF -DOP_GUARD_STACK=$GUARD_STACK $INC \
     -I"$BSP/chip" -I"$BSP/boards/fm1" -include "$O/channel.h" -c "$HERE/openpocket.c" -o "$O/openpocket.o"
 $CC $FP -O2 -ffunction-sections -fno-builtin $DSPDEF $INC -c "$HERE/../engine/px_dsp.c" -o "$O/px_dsp.o"
 $CC $FP -O2 -fno-builtin -c "$HERE/px_math.c" -o "$O/px_math.o"

@@ -16,7 +16,7 @@ export const T3K_CLIENT_ID = "t3k_pub_OvUHfN4NJJMeMM-5d8Px1XDFBMcTYJ_0";
 // (steponme82's fork: https://steponme82.github.io/openpocket/t3k.html). Everywhere else, the project's key above. Only
 // publishable keys: the Select flow runs with PKCE, no secret.
 const T3K_SITE_KEYS = { "https://steponme82.github.io": "t3k_pub_dlDUT4gBuF5xAs0MpjZHnU7EeQ09DESn" };
-export const t3kClientFor = (origin) => T3K_SITE_KEYS[origin] || T3K_CLIENT_ID;
+export const t3kClientFor = (origin) => origin === "https://alexknip-producer.github.io" ? "" : T3K_SITE_KEYS[origin] || T3K_CLIENT_ID;
 const cid = () => globalThis.__t3kClientId || t3kClientFor(location.origin);   // (the page test sets its own)
 const API = "https://www.tone3000.com/api/v1";
 const REDIRECT = new URL("t3k.html", location.href).href.replace(/[?#].*$/, "");
