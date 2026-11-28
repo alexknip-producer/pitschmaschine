@@ -5539,6 +5539,17 @@ int pxn_lp_b(pxn_model *m)
     if (s < PXN_NL - 1) {
         pxn_lp_wait(b, s + 1, PXN_NL - 1);               /* (s moved down: CPU0 had them for the block before) */
         pxn_layer *L = &m->L[s + 1];                     /* the hand-over into layer s+1's ring, as pxn_post_part */
+#if OP_AUDIO_FRAMES == 64
+        /* CPU1 owns this ring until ld[] is published. Copy contiguous spans
+         * with the boot-checked three-word gather; wrap at most once. */
+        const int w = L->w;
+        int first = L->len - w;
+        if (first > PXN_N) first = PXN_N;
+        pxn_gcopy(L->ring + PXN_C * w, e->q, first, PXN_C * sizeof(int32_t));
+        if (first < PXN_N)
+            pxn_gcopy(L->ring, e->q + PXN_C * first, PXN_N - first, PXN_C * sizeof(int32_t));
+        if (first < PXN_N || w < PXN_MIR) pxn_mir(L->ring, L->len, 0, PXN_MIR);
+#else
         int32_t w = L->w;
         for (int f = 0; f < PXN_N; f++) {
             int32_t *r = L->ring + 3 * w;
@@ -5546,6 +5557,7 @@ int pxn_lp_b(pxn_model *m)
             if (w < PXN_MIR) pxn_mir(L->ring, L->len, w, 1);
             if (++w == L->len) w = 0;
         }
+#endif
     }
     const pxn_sc sc = {pxn_lp->z1, e->u, e->hs, 0};
     for (int i = s + 1; i < PXN_NL; i++) {
