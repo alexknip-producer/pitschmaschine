@@ -1019,12 +1019,29 @@ static int feet_modes(const char *d)
     PRESET.on[PX_B_SYN] = 1;
     for (int mode=0; mode<3; mode++) for (int page=M_CHAIN; page<=M_GAIN; page++) {
         px_live = mode; ui_mode = page; lg.slot = cur_preset;
-        hold(1u << UB_FSUP,5);
-        CHECK(note_hold && ui_mode == page && cur_preset == 12 && px_live == mode,"MIDI HOLD acts on press in every view");
+        hold(1u << UB_FSUP,695);
+        CHECK(!note_hold && cur_preset == 12, "short press waits for release");
+        hold(1u << UB_FSUP,10);
+        CHECK(note_hold && ui_mode == page && cur_preset == 12 && px_live == mode,"MIDI HOLD acts after 700 ms in every view");
         hold(0,5);
         CHECK(!note_hold && ui_mode == page,"MIDI HOLD releases without navigation");
     }
     ui_home(); px_live = 0;
+    tap(UB_FSUP);
+    CHECK(cur_preset == 13 && !note_hold,"short MIDI OUT press advances the preset");
+    ui_goto(12);
+    px_preset_set_type(&PRESET,PX_B_SYN,PX_SYN_MIDI); PRESET.on[PX_B_SYN] = 1;
+    px_live = 1;
+    px_midi_pl_put(12, PXM_CC_FSR, PXM_CC_TOGGLE0 + PX_B_DELAY, PXM_MAP_EACH, PXM_CC_ON0 + PX_B_DELAY, 0, 100);
+    const int delay_before = PRESET.on[PX_B_DELAY];
+    tap(UB_FSUP);
+    CHECK(cur_preset == 12 && PRESET.on[PX_B_DELAY] != delay_before,"short MIDI OUT press toggles its learned block");
+    px_midi_pl_clear();
+    px_live = 2; px_sc.set = 3; px_sc.cur = 0;
+    tap(UB_FSUP);
+    CHECK(px_sc.cur == 1 && !note_hold && cur_preset == 12,"short MIDI OUT press advances the scene");
+    px_sc.set = px_sc.cur = 0; px_live = 0;
+    PRESET.on[PX_B_SYN] = 1;
     feet_both(UB_FSDN,60);
     CHECK(px_live == 1 && cur_preset == 12,"MIDI OUT left-first chord changes mode");
     feet_both(UB_FSUP,800);

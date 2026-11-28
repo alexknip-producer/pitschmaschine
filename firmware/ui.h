@@ -2418,7 +2418,7 @@ static void ui_turn(int dd, int fast)  /* the PARA knob, one detent (fast: turne
     else if (ui_mode != M_TUNER) ui_knob(dd, fast);
 }
 #if PX_OWN_FX
-static uint8_t note_left_pending;
+static uint8_t note_left_pending, note_right_pending;
 static int ui_note_on(void) { return PRESET.on[PX_B_SYN] && PRESET.type[PX_B_SYN] == PX_SYN_MIDI; }
 #endif
 static void ui_press(int b, uint32_t now)   /* a button's plain press: at its press, PUSH HOME FX at a short release */
@@ -2439,7 +2439,7 @@ static void ui_press(int b, uint32_t now)   /* a button's plain press: at its pr
             }
             else if (ug.fs_sc) { ui_scene_recall(ug.fs_sc - 1u); sc_sel = px_sc.cur; }   /* (49) */
             else if (!ui_note_on() && !note_left_pending) return;
-            note_left_pending = 0;
+            note_left_pending = note_right_pending = 0;
             ug.feet = 1;
 #else
             if (d) { ui_preset_step(-d); ui_action(UA_FEET); }
@@ -2452,6 +2452,7 @@ static void ui_press(int b, uint32_t now)   /* a button's plain press: at its pr
         if (ui_note_on()) {
             ug.fs_dir = 0;
             note_left_pending = b == UB_FSDN;
+            if (b == UB_FSUP) note_right_pending = 1;
             return;
         }
 #endif
@@ -2497,8 +2498,13 @@ static void ui_buttons(uint32_t now, uint32_t held)   /* every pass: which butto
         if ((up >> b & 1u) && timed && !ug.fired[b]) ui_press(b, now);
     }
 #if PX_OWN_FX
+    if (!ui_note_on()) note_right_pending = 0;
+    if (note_right_pending && (up & (1u << UB_FSUP))) {
+        note_right_pending = 0;
+        if (now - ug.t[UB_FSUP] < UI_HOLD_HOME) ui_action(UB_FSUP);
+    }
 #ifdef PX_NOTE_HOLD
-    PX_NOTE_HOLD(ui_note_on() && (held & (1u << UB_FSUP)));
+    PX_NOTE_HOLD(note_right_pending && (held & (1u << UB_FSUP)) && now - ug.t[UB_FSUP] >= UI_HOLD_HOME);
 #endif
     if (note_left_pending && (!(held & (1u << UB_FSDN)) || now - ug.fs_t >= UI_FEET)) {
         note_left_pending = 0;

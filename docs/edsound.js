@@ -331,7 +331,7 @@ function renderNote() {
   const type = typeOf(p, b);
   if (type.name === "MIDI OUT") {
     box.hidden = false;
-    box.append(h("p", {class: "dim", text: "Play single notes. Hold the right footswitch to freeze MIDI. Match your synth’s pitch bend range to BEND."}));
+    box.append(h("p", {class: "dim", text: "Play single notes. Tap the right footswitch for its usual action. Hold for 700 ms to freeze MIDI. Match your synth’s pitch bend range to BEND."}));
     return;
   }
   if (type.name === "HARMONIZER" && type.params[2]?.name === "SCALE") {
