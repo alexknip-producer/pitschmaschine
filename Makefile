@@ -24,8 +24,8 @@
 #   make rescue-write [ARGS=..]   the same, writing the official firmware back (run `make rescue` first)
 #   make rescue-check   the UBOOT rescue tool (tools/uboot_rescue.py) against a simulated pedal; needs only Python 3
 # `make NATIVE=1 build` skips Docker (toolchain installed with firmware/setup.sh).
-.PHONY: doctor build ble bt serve-bt test package package-test clean shell image serve serve-ble wasm render appimage flash flash-rescue log rescue rescue-write rescue-check sim
-doctor build ble bt test package package-test clean shell image serve wasm rescue-check:
+.PHONY: low-latency low-latency-diag latency-reference doctor build ble bt serve-bt test package package-test clean shell image serve serve-ble wasm render appimage flash flash-rescue log rescue rescue-write rescue-check sim
+doctor build low-latency low-latency-diag latency-reference ble bt test package package-test clean shell image serve wasm rescue-check:
 	@node tools/op.mjs $@
 serve-ble:
 	@node tools/op.mjs serve ble

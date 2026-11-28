@@ -8,6 +8,18 @@
 #   classic controller and host (third_party/jieli-ble + third_party/jieli-bt, firmware/bt/members.txt) and Android's SBC decoder
 #   (third_party/sbc-android) in place of the LE stack -> firmware/openpocket-bt.bin and build/bt/*.fwsc.
 set -e
+# Each experiment builds the complete release feature set in a private directory.
+case "${OP_LATENCY_BUILD:-}" in
+  "") ;;
+  low-latency)       FRAMES=64;  DIAG=0; LLVER=64; LLTAG=" LOW LATENCY" ;;
+  low-latency-diag)  FRAMES=64;  DIAG=1; LLVER=65; LLTAG=" LOW LAT DIAG" ;;
+  latency-reference) FRAMES=128; DIAG=1; LLVER=66; LLTAG=" REF DIAG" ;;
+  *) echo "Unknown OP_LATENCY_BUILD"; exit 1 ;;
+esac
+if [ -n "$OP_LATENCY_BUILD" ]; then
+  [ -z "$OP_CHANNEL" ] || { echo "Choose one build channel"; exit 1; }
+  OP_BT=1
+fi
 [ -n "$OP_BT" ] && OP_BLE=1
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BSP="${BSP:-$HERE/bsp}"
@@ -34,6 +46,10 @@ if [ -n "$OP_BT" ]; then O="$HERE/build-bt"; APP="$HERE/openpocket-bt.bin"; PKG=
   BLEDEF="-DOP_BLE_TEST=1 -DOP_BT_AUDIO=1 -DFL_UID -I$HERE/ble -I$HERE/bt"
 elif [ -n "$OP_BLE" ]; then O="$HERE/build-ble"; APP="$HERE/openpocket-ble.bin"; PKG="$HERE/../build/ble"; BLEDEF="-DOP_BLE_TEST=1 -I$HERE/ble"
 else O="$HERE/build"; APP="$HERE/openpocket.bin"; PKG="$HERE/../docs/firmware"; BLEDEF=""; fi
+if [ -n "$OP_LATENCY_BUILD" ]; then
+  PKG="$HERE/../build/$OP_LATENCY_BUILD"
+  O="$PKG/objects"; APP="$PKG/pitschmaschine.bin"
+fi
 rm -rf "$O"; mkdir -p "$O"
 CC="$TC/pi32v2/bin/clang -target pi32v2"
 $CC -c "$BSP/chip/crt0.S"    -o "$O/crt0.o"
@@ -56,6 +72,9 @@ if [ -n "$CHAN" ]; then
   rm -f "$APP"
   echo "Test channel: $CHAN, version $TESTVER -> $APP, $PKG"
 fi
+if [ -n "$OP_LATENCY_BUILD" ]; then
+  printf '#define OP_TAG "%s"\n#define OP_EXPERIMENT_ID %s\n#define OP_EDITOR_VERSION "v54.3 L%s"\n' "$LLTAG" "$LLVER" "$LLVER" > "$O/channel.h"
+fi
 # AC791N hardware FPU (same options as the JieLi SDK for the WL82) + DSP engine at 44.1 kHz
 FP="-mcpu=r3 -mfprev1"
 DSPDEF="-DPX_SR=44100.0f -DPX_OVERSAMPLE=4"
@@ -63,6 +82,7 @@ DSPDEF="-DPX_SR=44100.0f -DPX_OVERSAMPLE=4"
 # hot routines (rdm6, rdm15, post5) in the RAM code; the Bluetooth audio image runs them from the flash, as the release does
 # (test build 14: its RAM code window holds the engine's buffers, bt/app-bt.ld .bss_hi, and has no room for them)
 HOTRAM=1; [ -n "$OP_BT" ] && HOTRAM=0
+[ -n "$OP_LATENCY_BUILD" ] && DSPDEF="$DSPDEF -DOP_AUDIO_FRAMES=$FRAMES -DOP_LATENCY_DIAG=$DIAG"
 [ -n "$OP_BLE" ] && DSPDEF="$DSPDEF -DPXN_LEAN=1 -DPXN_HOT_RAM=$HOTRAM -DPX_RUNS=0"
 [ -n "$OP_BT" ] && DSPDEF="$DSPDEF -DPX_LOOP_GUARD=1 -DPX_TABLES_RAM=1 -DPX_DLY_SHORT=1"   # test build 13: the reverb's loop ends at PX_MAX_BLOCK, counted; test build 20: the second core's tables in RAM (engine/px_dsp.c)
 # the Bluetooth audio image's own engine (engine/px_dsp.h PX_OWN_FX): its own effects, LOW OCTAVE, SYN PAD, TREBLE BOOST (docs/OWN-FX.md),
@@ -305,6 +325,7 @@ VER=$(sed -n 's/^#define OP_VERSION_NUM "\([0-9]*\)".*/\1/p' "$HERE/openpocket.c
 [ -n "$CHAN" ] && VER="$TESTVER"
 LABEL=$(sed -n 's/^#define OP_RELEASE "\([0-9.]*\)".*/v\1/p' "$HERE/openpocket.c")
 [ -n "$CHAN" ] && LABEL="v$TESTVER"
+if [ -n "$OP_LATENCY_BUILD" ]; then VER="$LLVER"; LABEL="$LABEL$LLTAG"; fi
 mkdir -p "$PKG"
 python3 "$HERE/../tools/pxpkg.py" "$APP" "$L/ota.bin" "$PKG" --version "$VER" \
     --label "$LABEL" --sdk-files "$HERE/sdk/packager"

@@ -18,7 +18,11 @@
 #endif
 #define FELUCCA_ID "FM-1_900"
 /* the Bluetooth audio test build (docs/BT-AUDIO-TEST.md): its boot text and its id for the second core's bar (app_main) */
+#ifdef OP_EXPERIMENT_ID
+#define BT_TEST_BUILD OP_EXPERIMENT_ID
+#else
 #define BT_TEST_BUILD 63
+#endif
 #define BT_STR_(x) #x
 #define BT_STR(x) BT_STR_(x)
 #define BT_TEST_BUILD_TEXT "54.3"
@@ -683,7 +687,7 @@ static uint32_t ed_prof(uint32_t k)
         return v > 16383u ? 16383u : v;
     }
     const uint32_t t = k < PXN_MODES ? px_nam_tuned((int)k) : pxn_prof_ticks((int)(k - PXN_MODES));
-    return t * 10u / (A_BUDGET * 2u / 100u);           /* (ticks for 256 frames: two audio blocks) */
+    return t * 10u / (A_BENCH_256 / 100u);           /* (ticks for 256 frames: two audio blocks) */
 }
 static void nm_changed(uint32_t s)   /* v37: a user model was written or erased: the engine reloads it if it plays it */
 {

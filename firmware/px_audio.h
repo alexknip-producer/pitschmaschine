@@ -5,7 +5,7 @@
  *   I2S ALNK0, group IIS_PORTA, JieLi master, MCLK=PA4 SCLK=PA5 LRCK=PA6, 44.1 kHz, 24-bit stereo (v26)
  *   24-bit like the official firmware (PocketX_016: "24-bit" bit of each channel in ALNK CON1): in 24-bit mode
  *   the DMA stores one sample per 32-bit word, right-aligned (bit 23 = sign); LEN counts words, so
- *   sr_points = 2 x A_FR to keep 128 stereo frames per block. In 16-bit, the input quantisation noise,
+ *   sr_points = 2 x A_FR to keep A_FR stereo frames per block. In 16-bit, the input quantisation noise,
  *   multiplied by the amp gain, was heard as a constant hiss.
  *   guitar INPUT = DAT1 (PA8)    OUTPUT = DAT0 (PA7) -> DAC "344C" -> SGM8905 amp -> OUT + headphones
  *   amp ENABLE = PA9 at 3.3 V
@@ -73,7 +73,7 @@ int gpio_set_pull_up(uint32_t g, int on)     { jl_rmw(g, 0x10, on); return 0; }
 int gpio_set_pull_down(uint32_t g, int on)   { jl_rmw(g, 0x14, on); return 0; }
 
 /* ===================== engine + interrupt-time processing ===================== */
-#define A_FR     128u                                  /* frames per I2S block */
+#define A_FR     OP_AUDIO_FRAMES                                  /* frames per I2S block */
 #define A_BUDGET (A_FR * 1000000u / 44100u * FM1_TICKS_PER_US)   /* ticks available per block (~2.9 ms) */
 #define G_AMP_EN 9u                                    /* PA9: SGM8905 amp enable */
 
@@ -443,9 +443,8 @@ static void dsp_load(uint32_t t0, uint32_t lim)        /* the block's load, the 
     a_blocks++;
 }
 
-/* --- second core: block N goes to CPU1 at the end of IRQ N; IRQ N+1 collects the result before
- * sending it out. Same latency as before (processing already had to finish before the next block), but CPU0
- * is free between IRQs: display and UI never touch the audio again. Automatic fallback to CPU0
+/* --- second core: a_block launches the job. The paired a_send collects its output before filling TX.
+ * The NAM pipeline below tags PRE and POST to different input blocks. Automatic fallback to CPU0
  * if the 2nd core rejects a job or misbehaves (FM1_CPU1_FALLBACK 1, Felucca's fm1_cpu1.h). */
 static volatile uint8_t a_c1;                          /* 1 = DSP runs on the 2nd core */
 static uint8_t a_job;                                  /* a block is in progress on CPU1 */
@@ -462,7 +461,7 @@ static uint8_t a_job;                                  /* a block is in progress
 #define OP_WET_LANES 1                                 /* 0: the delay and the reverb in the chain, as in v38 */
 #endif
 #if DSP_CPU1
-#define A_WLAG (2 * (int)A_FR)
+#define A_WLAG PX_WL_LAG
 #ifndef OP_NAM_LP
 #define OP_NAM_LP 1                                    /* v40.2: 0 = the network split between the cores by frames, as v40 */
 #endif
@@ -1160,6 +1159,8 @@ static void audio_volume(uint32_t vol)                 /* 0..100 -> gain (quadra
 }
 
 
+#define A_BENCH_256 (A_BUDGET * (256u / A_FR))
+
 /* ===================== boot benchmark screen (6 s): CPU/FPU speed and engine cost ===================== */
 static void b_num(char *d, uint32_t v)
 {
@@ -1170,17 +1171,19 @@ static void b_num(char *d, uint32_t v)
     *d = 0;
 }
 static void b_str(char *d, const char *s) { while (*d) d++; while (*s) *d++ = *s++; *d = 0; }
-static uint32_t b_engine(const px_preset_t *pp)        /* % of the real-time budget for 128 frames */
+static uint32_t b_engine(const px_preset_t *pp)        /* % of the real-time budget for one half */
 {
     px_engine_set(&g_eng, pp);
 #if PX_OWN_FX
     px_engine_out(&g_eng, PX_OUT_MONO, 0);
 #endif
     for (uint32_t i = 0; i < A_FR; i++) a_in[i] = 0.3f * sinf((float)i * 0.0157f) + 0.05f * sinf((float)i * 0.11f);
-    for (int w = 0; w < 4; w++) { px_engine_process(&g_eng, a_in, a_out, 64); px_engine_process(&g_eng, a_in + 64, a_out + 64, 64); }
+    for (int w = 0; w < 4; w++)
+        for (unsigned o = 0; o < A_FR; o += PX_MAX_BLOCK) px_engine_process(&g_eng, a_in + o, a_out + o, PX_MAX_BLOCK);
     fm1_wdt_feed();
     uint32_t t0 = fm1_ticks();
-    for (int r = 0; r < 8; r++) { px_engine_process(&g_eng, a_in, a_out, 64); px_engine_process(&g_eng, a_in + 64, a_out + 64, 64); }
+    for (int r = 0; r < 8; r++)
+        for (unsigned o = 0; o < A_FR; o += PX_MAX_BLOCK) px_engine_process(&g_eng, a_in + o, a_out + o, PX_MAX_BLOCK);
     uint32_t dt = (fm1_ticks() - t0) / 8u;
     fm1_wdt_feed();
     return dt * 100u / A_BUDGET;
@@ -1220,10 +1223,10 @@ static void audio_bench(void)
      * X rows (the CPU alone); FAST RAM: the vector unit's inputs in the data-cache ways (px_cacheram.h) */
     {
         l[0] = 0; b_str(l, "RDL ");                /* diagnostic 20: a layer's groups in one call */
-        if (pxn_rdl_state()) b_num(l, pxn_rdot_ticks(3) * 100u / (A_BUDGET * 2u)); else b_str(l, "FAIL");
+        if (pxn_rdl_state()) b_num(l, pxn_rdot_ticks(3) * 100u / (A_BENCH_256)); else b_str(l, "FAIL");
         b_str(l, "% RDQ "); b_str(l, pxn_rdq_checked() ? "" : "(FAILED) ");
-        b_num(l, pxn_rdot_ticks(2) * 100u / (A_BUDGET * 2u)); b_str(l, "% RDOT ");
-        b_num(l, pxn_rdot_ticks(1) * 100u / (A_BUDGET * 2u));
+        b_num(l, pxn_rdot_ticks(2) * 100u / (A_BENCH_256)); b_str(l, "% RDOT ");
+        b_num(l, pxn_rdot_ticks(1) * 100u / (A_BENCH_256));
         b_str(l, pxn_rdl_state() == 2 ? "% >L" : pxn_rdq_in_use() ? "% >Q" : pxn_rdot_chosen() ? "% >R" : "% >G");
         lcd_text(4, y, l, UI_TXT, UI_BG, 1); y += 12;
         fm1_wdt_feed();
@@ -1233,17 +1236,17 @@ static void audio_bench(void)
             if (m == 0 || m == 5 || m == 9) l[0] = 0;
             uint32_t t = px_nam_tuned(m);
             b_str(l, M[m]);
-            if (t) b_num(l, t * 100u / (A_BUDGET * 2u)); else b_str(l, "-");
+            if (t) b_num(l, t * 100u / (A_BENCH_256)); else b_str(l, "-");
             if (m == 4 || m == 8) { lcd_text(4, y, l, GRN, UI_BG, 1); y += 12; }
         }
         b_str(l, " >"); b_num(l, (uint32_t)pxn_mode());
         lcd_text(4, y, l, GRN, UI_BG, 1); y += 12;
         /* diagnostic 18: where the CPU alone (mode 0) spends it: input, tap tables, kernel (groups of 4 frames), the
          * gathered 1..3-frame rests, post, the head (groups, rest, rings + output), the whole */
-#define B_P(k) (pxn_prof_ticks(k) * 100u / (A_BUDGET * 2u))
+#define B_P(k) (pxn_prof_ticks(k) * 100u / (A_BENCH_256))
         const uint32_t g1 = pxn_prof_ticks(1), g8 = pxn_prof_ticks(8);
         l[0] = 0; b_str(l, "IN "); b_num(l, B_P(0)); b_str(l, " TBL "); b_num(l, B_P(8));
-        b_str(l, " KER "); b_num(l, (g1 > g8 ? g1 - g8 : 0u) * 100u / (A_BUDGET * 2u));
+        b_str(l, " KER "); b_num(l, (g1 > g8 ? g1 - g8 : 0u) * 100u / (A_BENCH_256));
         b_str(l, " REST "); b_num(l, B_P(2));
         lcd_text(4, y, l, YEL, UI_BG, 1); y += 12;
         l[0] = 0; b_str(l, "POST "); b_num(l, B_P(3)); b_str(l, " HEAD "); b_num(l, B_P(6)); b_str(l, "+");
@@ -1251,9 +1254,9 @@ static void audio_bench(void)
         lcd_text(4, y, l, YEL, UI_BG, 1); y += 12;
         {   /* the new post (post3) against post2, mode 0; >3 when it is the one used */
             const int p3 = pxn_post3_state();
-            l[0] = 0; b_str(l, "POST2 "); b_num(l, pxn_post_ticks(0) * 100u / (A_BUDGET * 2u));
+            l[0] = 0; b_str(l, "POST2 "); b_num(l, pxn_post_ticks(0) * 100u / (A_BENCH_256));
             b_str(l, " POST3 ");
-            if (p3) b_num(l, pxn_post_ticks(1) * 100u / (A_BUDGET * 2u)); else b_str(l, "FAILED");
+            if (p3) b_num(l, pxn_post_ticks(1) * 100u / (A_BENCH_256)); else b_str(l, "FAILED");
             b_str(l, p3 == 2 ? " >3" : " >2");
             lcd_text(4, y, l, p3 ? YEL : RED, UI_BG, 1); y += 14;
         }

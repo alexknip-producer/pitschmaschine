@@ -5001,13 +5001,13 @@ static void rv_block(px_engine *e, const float *xb, float *wo, int n)
 }
 
 /* ---- v39: the wet lanes (px_dsp.h). [lane][buffer][frame]: 2 KB of RAM ---- */
-static float px_wl[2][2][PX_WL_N] PX_LO(px_wl);
+static float px_wl[2][PX_WL_SLOTS][PX_WL_N] PX_LO(px_wl);
 static void wl_clear(px_engine *e)
 {
     e->wl_b = 0;
     for (int L = 0; L < 2; L++) {
         e->wl_rd[L] = e->wl_p[L] = 0;
-        for (int b = 0; b < 2; b++) { e->wl_n[L][b] = 0; e->wl_w[L][b] = 0; }
+        for (int b = 0; b < PX_WL_SLOTS; b++) { e->wl_n[L][b] = 0; e->wl_w[L][b] = 0; }
     }
 }
 void px_wet_mode(px_engine *e, int on, int lag)
@@ -5019,7 +5019,7 @@ void px_wet_mode(px_engine *e, int on, int lag)
 }
 void px_wet_swap(px_engine *e)
 {
-    const int b = e->wl_b ^ 1;                         /* the buffer made wet meanwhile: the chain's now */
+    const int b = (e->wl_b + 1u) % PX_WL_SLOTS;        /* the buffer made wet meanwhile: the chain's now */
     e->wl_b = (uint8_t)b;
     for (int L = 0; L < 2; L++) {
         e->wl_rd[L] = e->wl_w[L][b] ? e->wl_n[L][b] : 0;
@@ -5033,8 +5033,8 @@ void px_wet_swap(px_engine *e)
 PX_AINL static inline int px_wet_b(const px_engine *e)
 {
     const uint32_t b = e->wl_b;
-    if (b > 1u) PX_WILD(b, 0u, PX_WILD_LANE_B);
-    return (int)((b ^ 1u) & 1u);
+    if (b >= PX_WL_SLOTS) PX_WILD(b, 0u, PX_WILD_LANE_B);
+    return (int)((b - 1u) % PX_WL_SLOTS);
 }
 PX_AINL static inline int px_wet_n(const px_engine *e, int L, int b)
 {
@@ -5049,7 +5049,7 @@ int px_wet_run(px_engine *e, uint32_t deadline, volatile const uint8_t *stop)
 #if PX_LOOP_GUARD
     const int b = px_wet_b(e);                         /* (test build 14: held to 0 or 1) */
 #else
-    const int b = e->wl_b ^ 1;                         /* the sends of the block before */
+    const int b = (e->wl_b - 1u) % PX_WL_SLOTS;        /* the sends of the block before */
 #endif
     for (int L = 0; L < 2; L++) {
 #if PX_LOOP_GUARD

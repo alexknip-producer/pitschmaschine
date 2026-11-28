@@ -246,7 +246,10 @@ static UI_SMALL void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, a
                  * "v42 FX6" since test build 48 (PRESET LVL down to -INF); "v42 FX7" since test build 51 (a two-job pedal: PL's
                  * mode bit 6, px_midi.h PXM_PL_DUAL; MAP's last byte bit 4, VOL PEDAL); "v42 FX8" since test build 53 (the GT
                  * page's GTR TONE + PICKUP and INPUT, engine/px_dsp.c PN_GATE) */
-        ed_b(ED_PROTO); ed_str(OP_VERSION " FX8", 15); ed_str(FELUCCA_ID_PTR, 27);
+        #ifndef OP_EDITOR_VERSION
+#define OP_EDITOR_VERSION OP_VERSION
+#endif
+        ed_b(ED_PROTO); ed_str(OP_EDITOR_VERSION " FX8", 15); ed_str(FELUCCA_ID_PTR, 27);
 #else
         ed_b(ED_PROTO); ed_str(OP_VERSION, 15); ed_str(FELUCCA_ID_PTR, 27);
 #endif

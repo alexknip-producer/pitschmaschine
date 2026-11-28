@@ -30,6 +30,19 @@ extern "C" {
 #define PX_OVERSAMPLE 4
 #endif
 #define PX_MAX_BLOCK 64
+#ifndef OP_AUDIO_FRAMES
+#define OP_AUDIO_FRAMES 128
+#endif
+#if OP_AUDIO_FRAMES != 64 && OP_AUDIO_FRAMES != 128
+#error "Supported DMA half sizes are 64 and 128 stereo frames"
+#endif
+#if OP_AUDIO_FRAMES % PX_MAX_BLOCK
+#error "Audio DMA halves must contain whole engine blocks"
+#endif
+/* Keep the wet return and its compensating delay taps at the release timing. */
+#define PX_WL_LAG 256
+#define PX_WL_N OP_AUDIO_FRAMES
+#define PX_WL_SLOTS (PX_WL_LAG / PX_WL_N)
 
 /* --------------------------------------------------------------- blocks --- */
 enum { PX_B_GATE, PX_B_COMP, PX_B_PITCH, PX_B_SFX, PX_B_DRIVE, PX_B_AMP, PX_B_CAB, PX_B_EQ, PX_B_MOD,
@@ -413,8 +426,8 @@ typedef struct {
      * in turn. wl_b: the buffer the chain uses this block (it reads its wet out and writes its sends in); wl_n: how many
      * samples a buffer holds, wl_w: 1 once they are wet; wl_rd: wet samples the chain may read this block, wl_p: where
      * it is in the buffer; wl_dlag: the lag, in samples (the delay's taps read that much less far back) */
-    uint8_t wl_on, wl_b, wl_w[2][2];
-    uint16_t wl_n[2][2], wl_rd[2], wl_p[2];
+    uint8_t wl_on, wl_b, wl_w[2][PX_WL_SLOTS];
+    uint16_t wl_n[2][PX_WL_SLOTS], wl_rd[2], wl_p[2];
     float wl_dlag;
     uint32_t wl_late, wl_pf[2];                        /* wet blocks cut short (out of time); wet time per lane (ticks) */
     /* v40.2: the NAM network split between the cores by layers (px_nam_lp): its PX_PART_NAM queues the blocks, the other
@@ -466,7 +479,7 @@ extern int px_fx_hand;                  /* v37: their loop by hand (checked at s
 extern uint32_t (*px_clock)(void);      /* v38: set by the firmware: px_engine.pf counts each block's time */
 /* v39: wet lanes, as in the stock firmware (docs/STOCK-FIRMWARE.md 7.3). With them on, the DELAY and REVERB blocks no
  * longer process in the chain: at their place the chain sends its signal to the lane and mixes in the lane's wet output
- * of two blocks before (PX_WL_N frames a block); px_wet_run makes that wet output, on whichever core has time, outside
+ * of PX_WL_SLOTS blocks before (PX_WL_N frames a block); px_wet_run makes that wet output, on whichever core has time, outside
  * the chain's own deadline. The delay's taps read wl_dlag samples less far back, so its echoes keep their time to the
  * sample; the reverb starts lag samples later (5.8 ms at 2 x 128 frames).
  *   px_wet_mode(e, on, lag): on or off (the lanes emptied); lag: the frames between a send and its wet output.
@@ -475,7 +488,6 @@ extern uint32_t (*px_clock)(void);      /* v38: set by the firmware: px_engine.p
  *     early (the rest of that block's wet is silence, wl_late counts it) once px_clock() passes deadline (0: none) or
  *     *stop is set (0: none). Returns 1 when it got through. Off the chain's deadline: it may run on the other core
  *     while the chain runs. */
-#define PX_WL_N 128
 void px_wet_mode(px_engine *e, int on, int lag);
 #if PX_OWN_FX
 /* test build 40: TAILS (px_dsp.c px_tl): a DELAY or REVERB that goes off rings out with what it had. on 0 stops any tail.

@@ -86,6 +86,8 @@ const commands = {
     return bad;
   },
   image,
+  ...Object.fromEntries(["low-latency", "low-latency-diag", "latency-reference"].map(name =>
+    [name, () => inContainer(["env", `OP_LATENCY_BUILD=${name}`, "sh", "firmware/build.sh"])])),
   build: () => inContainer(["sh", "-c", releaseBuild]),
   ble: () => inContainer(["sh", "-c", "OP_BLE=1 sh firmware/build.sh && sha256sum firmware/openpocket-ble.bin build/ble/*.fwsc"]),   // the Bluetooth MIDI test image (docs/BLE-TEST.md)
   bt: () => inContainer(["sh", "-c", "OP_BT=1 sh firmware/build.sh && mkdir -p build/bt && sha256sum firmware/openpocket-bt.bin build/bt/*.fwsc | tee build/bt/SHA256SUMS"]),   // the Bluetooth audio test image (docs/BT-AUDIO-TEST.md)
