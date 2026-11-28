@@ -335,7 +335,7 @@ function renderNote() {
       ? "FIXED shifts the selected interval in semitones. Choose a scale to track single notes."
       : "Play single notes. The key and scale set the harmony. Both third options follow the scale." }));
     if (scale !== "FIXED" && type.params[6]?.name === "TRACKING")
-      box.append(h("p", { class: "dim", text: "BASS tracks down to low B on a five-string bass. GLIDE sets the slide time for both harmony voices." }));
+      box.append(h("p", { class: "dim", text: "BASS tracks down to low B on a five-string bass. GLIDE smooths changes of harmony interval on both voices." }));
     return;
   }
   const kind = ["nam", "ir"].find((k) => app.refs[k] && app.refs[k].b === b && app.refs[k].t === p.type[b]);

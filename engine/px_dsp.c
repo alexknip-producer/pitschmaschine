@@ -5019,10 +5019,8 @@ static __attribute__((noinline)) void harm_update(px_engine *e, float period, co
     while (scale[degree + 1] <= pc) degree++;
     if (scale[degree + 1] - pc < pc - scale[degree]) degree++;
     const int glide = e->cur.p[PX_B_CAB][PX_GLIDE_SLOT];
-    /* Preserve the last sounding harmony pitch across a detected input-note step,
-     * even if both scale notes use exactly the same interval. */
-    float correction = glide && previous && previous != note
-        ? expf((float)(previous - note) * 0.05776227f) : 1.0f;
+    /* The input already carries its pitch movement. Only slew the interval;
+     * compensating for a detected octave here produces an audible opposite jump. */
     for (int v = 0; v < e->ps_nv; v++) {
         int target = degree + HARM_STEPS[v ? second : first] + 7;
         int shift = scale[target % 7] + (target / 7 - 1) * 12 - pc;
@@ -5030,9 +5028,7 @@ static __attribute__((noinline)) void harm_update(px_engine *e, float period, co
         if (!glide || !previous || (v == 1 && !e->harm.second_active)) {
             e->ps_inc[v] = inc;
             e->harm_glide.remaining[v] = 0;
-        } else if (previous != note || inc != e->harm_glide.target_inc[v]) {
-            float ratio = 1.0f - e->ps_inc[v] * HARM_SHIFT_WINDOW;
-            e->ps_inc[v] = (1.0f - ratio * correction) / HARM_SHIFT_WINDOW;
+        } else if (inc != e->harm_glide.target_inc[v]) {
             int frames = (int)(glide * 0.005f * e->sr + 0.5f);
             e->harm_glide.remaining[v] = frames;
             e->harm_glide.step[v] = (inc - e->ps_inc[v]) / frames;

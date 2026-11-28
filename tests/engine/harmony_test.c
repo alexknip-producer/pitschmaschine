@@ -128,13 +128,28 @@ int main(void)
     *px_param_slot(&p, PX_B_PITCH, PX_HARM_GLIDE) = 100;
     render(p, 48, 1);
     check(!engine.harm_glide.remaining[0] && !engine.harm_glide.remaining[1], "first detected note starts in tune");
-    render(p, 60, 0);   /* Same intervals, new octave; 372 ms into a 500 ms slide. */
-    for (int v = 0; v < 2; v++) {
-        check(engine.harm_glide.remaining[v] > 0 && engine.ps_inc[v] > engine.harm_glide.target_inc[v],
-              "both harmony voices approach the higher note from below");
+    /* C -> high E -> C reverses the third before its ramp is complete.
+     * Voice 2 stays two octaves above the input through both transitions. */
+    double phase = 0;
+    float octave = engine.ps_inc[1], initial = engine.ps_inc[0];
+    for (int segment = 0; segment < 2; segment++) {
+        int note = segment ? 48 : 64;
+        int blocks = segment ? 480 : 120;
+        for (int i = 0; i < blocks; i++) {
+            float before = engine.ps_inc[0], in[PX_MAX_BLOCK];
+            for (int k = 0; k < PX_MAX_BLOCK; k++) {
+                phase += hz(note) * 6.283185307179586 / RATE;
+                in[k] = (float)(0.13 * sin(phase));
+            }
+            px_engine_process(&engine, in, out, PX_MAX_BLOCK);
+            check(fabsf(engine.ps_inc[0] - before) < 0.000003f, "third slews without a pitch jump");
+            check(engine.ps_inc[1] == octave, "input octave changes do not move the octave shifter");
+        }
+        check(engine.harm.note == note, "glide follows detected note");
+        if (!segment) check(engine.ps_inc[0] > initial && engine.harm_glide.remaining[0] > 0,
+                            "third is partway to its new interval");
     }
-    render(p, 60, 0);
-    check(!engine.harm_glide.remaining[0] && !engine.harm_glide.remaining[1], "both glides finish on a held note");
+    check(engine.ps_inc[0] == initial && !engine.harm_glide.remaining[0], "reversed glide reaches target");
     *px_param_slot(&p, PX_B_PITCH, PX_HARM_TRACKING) = 100;
     bass_phrase(&p, 23, 23, 0, 0);  /* open B0, second harmonic dominates */
     bass_phrase(&p, 28, 28, 1, 0);  /* soft open E1 */
