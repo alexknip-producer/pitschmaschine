@@ -146,6 +146,19 @@ const bass = cat.blocks[11].types.findIndex(t => t.name === "BASS SYNTH");
 ok(cat.blocks[11].types[bass].params[5].name === "OCT 0", "Bass Synth exposes OCT 0");
 await ed.setType(11, bass);
 ok(await ed.setParam(11, 5, 73) === 73 && (await ed.state()).preset.p[1][4] === 73, "OCT 0 level round-trips");
+if (FX) {
+  const t = cat.blocks[11].types.length - 1;
+  const midi = cat.blocks[11].types[t];
+  ok(midi.name === "MIDI OUT" && midi.params.map(p => p.name).join() === "GATE,TRANSPOSE,VELOCITY,TRACKING,BEND,CHANNEL", "MIDI OUT appended with six parameters");
+  await ed.setType(11,t);
+  const values = [24,61,100,100,75,99];
+  for (let i=0;i<values.length;i++) await ed.setParam(11,i,values[i]);
+  const preset = (await ed.state()).preset;
+  await ed.put(st.preset);
+  await ed.put(preset);
+  const back = (await ed.state()).preset;
+  ok([...back.p[11],back.p[1][4]].join() === values.join(), "all six MIDI OUT settings survive a preset round trip");
+}
 await ed.put(st.preset);
 const amp = 5;
 const v1 = await ed.setParam(amp, 0, 77);
@@ -647,6 +660,9 @@ if (FX) {
     ok(no.rc === 1, "PL: no controller on GT's GTR TONE + PICKUP (refused)");
     sc = await ed.scenes();                     // (what SAVE below is compared with)
   }
+  const midiValues = [22, 60, 93, 92, 82, 99];
+  await ed.setType(11,cat.blocks[11].types.findIndex(t => t.name === "MIDI OUT"));
+  for (let i=0;i<midiValues.length;i++) await ed.setParam(11,i,midiValues[i]);
   ok(await ed.save(other) === 0 && (await ed.state()).slot === other, "SAVE into another slot");
   const pl2 = await ed.presetMap(other), sc2 = await ed.scenes();
   ok(pl2.entries.length === 1 && pl2.entries[0].src === 32 && pl2.used === 2 && sc2.saved.set === sc.set && sc2.saved.masks[2] === 1 << dly,
@@ -667,6 +683,8 @@ if (FX) {
      "power cycle: GUITAR TONE, PICKUP, PLAY VIEW and the two scene rows are still there");
   ok(m.more.volAt === 1, "power cycle: VOL PEDAL still BEFORE DLY (test build 51)");
   ok((await ed.state()).slot === other, "power cycle: the pedal starts on the slot saved last");
+  const restoredMidi = (await ed.state()).preset;
+  ok([...restoredMidi.p[11], restoredMidi.p[1][4]].join() === midiValues.join(), "power cycle restores six MIDI OUT values");
   pl = await ed.presetMap(other);
   sc = await ed.scenes();
   ok(pl.entries.length === 1 && pl.entries[0].dst === CC_SCENE0 + 2 && pl.used === 2, "power cycle: the preset's own controls are still there");

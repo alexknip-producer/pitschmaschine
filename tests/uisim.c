@@ -89,6 +89,11 @@ static uint32_t ed_ua_stat(uint32_t k) { return k ? 0u : ua_stat0; }
 static float uis_pk;                                    /* test build 53: the guitar's peak at the converter, as the test plays */
 #define PX_IN_PEAK() uis_pk
 #endif
+#if PX_OWN_FX
+static uint8_t note_hold;
+static uint32_t note_desired;
+#define PX_NOTE_HOLD(on) (note_hold = (on))
+#endif
 #include "ui.h"
 
 static void shot(const char *dir, const char *name)
@@ -650,7 +655,7 @@ static int scenes(const char *d)
     CHECK(px_live == 2u && ui_mode == M_CHAIN, "scenes: CAB held on a block page: back to PLAY, SCENES");
     tap(UB_CAB); CHECK(ui_mode == M_BLOCK && ui_blk == PX_B_CAB, "scenes: CAB pressed: its page, as before (at the release)");
     ui_home(); hold(0, 10); full(); shot(d, "scenes_view");
-    CHECK(ui_live() && count_col(5, T_Y0 + 2u, 113, 46, UI_ACC) > 0 && count_col(122, T_Y0 + 2u, 113, 46, UI_ACC) == 0,
+    CHECK(ui_live() && count_col(5, T_Y0 + 2u, 113, 46, WHT) > 1000 && count_col(122, T_Y0 + 2u, 113, 46, WHT) < 1000,
           "scenes: SCENES' view, SCENE 1 lit (playing)");
     const uint8_t dly = PRESET.on[PX_B_DELAY];
     ui_turn(1, 0); tap(UB_PUSH); hold(0, 10); ui_render(); shot(d, "scenes_recall_2");
@@ -706,7 +711,7 @@ static int scenes(const char *d)
               px_midi_pl_put(9, 42, PXM_CC_TOGGLE0 + PX_B_REVERB, PXM_MAP_EACH, PXM_CC_ON0 + PX_B_REVERB, 0u, 100u) == 0, "scenes: a scene and REVERB on switches");
         px_live = 1; ui_scene_recall(1); hold(0, 10); full(); shot(d, "play_view_switches_scene");
         uint8_t b[LV_MAX], c[LV_MAX];
-        CHECK(live_list(b, c) == 2u && b[0] == PX_NBLK + 1u && c[0] == 41 && b[1] == PX_B_REVERB && count_col(5, T_Y0 + 2u, 113, 46, UI_ACC) > 0,
+        CHECK(live_list(b, c) == 2u && b[0] == PX_NBLK + 1u && c[0] == 41 && b[1] == PX_B_REVERB && count_col(5, T_Y0 + 2u, 113, 46, 0xFFE0) > 1000,
               "scenes: SWITCHES' view: SCENE 2 (lit, playing) and REVERB, in the switches' order");
         px_live = 0; hold(0, 10); full(); shot(d, "scenes_play_top");
         CHECK(count_col(182, P_NUM_Y + 29u, 54, 15, UI_ACC) > 0 && !ui_dirty(), "scenes: on PLAY, SCENE 2 where EDITED goes");
@@ -1010,6 +1015,21 @@ static int feet_modes(const char *d)
     px_live = 0; px_sc_rule = 0; px_sc_feet = 0;
     memset(&px_sc_tab[12], 0, sizeof px_sc_tab[12]); memset(&px_sc_tab[13], 0, sizeof px_sc_tab[13]);
     ui_home(); load_preset(12); cur_preset = 12; hold(0, 3000); full();
+    px_preset_set_type(&PRESET,PX_B_SYN,PX_SYN_MIDI);
+    PRESET.on[PX_B_SYN] = 1;
+    for (int mode=0; mode<3; mode++) for (int page=M_CHAIN; page<=M_GAIN; page++) {
+        px_live = mode; ui_mode = page; lg.slot = cur_preset;
+        hold(1u << UB_FSUP,5);
+        CHECK(note_hold && ui_mode == page && cur_preset == 12 && px_live == mode,"MIDI HOLD acts on press in every view");
+        hold(0,5);
+        CHECK(!note_hold && ui_mode == page,"MIDI HOLD releases without navigation");
+    }
+    ui_home(); px_live = 0;
+    feet_both(UB_FSDN,60);
+    CHECK(px_live == 1 && cur_preset == 12,"MIDI OUT left-first chord changes mode");
+    feet_both(UB_FSUP,800);
+    CHECK(ui_mode == M_TUNER,"MIDI OUT right-first chord opens tuner");
+    ui_home(); px_live = 0; load_preset(12);
     CHECK(!ui_pad_on(), "feet: preset 12 has no PAD on (the left footswitch is a preset's step)");
     /* nothing learned, no scene: both still turn all three; the empty ones say so in amber, and there they step the presets */
     feet_both(UB_FSUP, 60); ui_render(); shot(d, "feet_stomp_empty");

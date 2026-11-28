@@ -455,6 +455,7 @@ static const char *const PN_ACO[] = {"BODY", "BASS", "TREBLE", "ROOM"};
 static const char *const PN_SIT[] = {"KEY", "BUZZ", "SYMPATH", "DECAY"};
 static const char *const PN_BAR[] = {"TUNE", "TONE", "MIX"};
 #if PX_OWN_FX
+static const char *const PN_MIDI[] = {"GATE", "TRANSPOSE", "VELOCITY", "TRACKING", "BEND", "CHANNEL"};
 static const char *const PN_PAD[] = {"ATTACK", "RELEASE", "TONE", "MOTION", "MIX"};
 static const char *const PN_FLU[] = {"ATTACK", "BREATH", "WOW", "TONE", "DRY"};   /* test build 44: TAPE FLUTE */
 #endif
@@ -462,7 +463,7 @@ static const tdef T_SYN[PX_SYN_COUNT] = {
     {"ORGAN", 5, PN_ORG}, {"CHURCH ORGAN", 5, PN_CHU}, {"STRINGS", 5, PN_STR}, {"CHOIR", 5, PN_CHO},
     {"MONO SYNTH", 5, PN_MONO}, {"PWM SYNTH", 5, PN_PWM}, {"BASS SYNTH", 6, PN_BSY}, {"12-STRING", 3, PN_12S},
 #if PX_OWN_FX
-    {"ACOUSTIC", 4, PN_ACO}, {"SITAR", 4, PN_SIT}, {"BARITONE", 3, PN_BAR}, {"PAD", 5, PN_PAD}, {"TAPE FLUTE", 5, PN_FLU}};
+    {"ACOUSTIC", 4, PN_ACO}, {"SITAR", 4, PN_SIT}, {"BARITONE", 3, PN_BAR}, {"PAD", 5, PN_PAD}, {"TAPE FLUTE", 5, PN_FLU}, {"MIDI OUT", 6, PN_MIDI}};
 #else
     {"ACOUSTIC", 4, PN_ACO}, {"SITAR", 4, PN_SIT}, {"BARITONE", 3, PN_BAR}};
 #endif
@@ -984,6 +985,19 @@ PX_SMALL int px_param_text(int b, int t, int k, int v, char *buf)
         if (t == PX_SYN_SITAR && k == 0) { put_str(buf, NOTE_TXT[syn_key_idx(v)]); return 1; }
         if (t == PX_SYN_BARI && k == 0) { put_int(buf, syn_bari_st(v), 0); return 1; }
 #if PX_OWN_FX
+        if (t == PX_SYN_MIDI) {
+            static const char *const bends[] = {"OFF", "+/-2", "+/-12", "+/-24"};
+            if (k == 0) {
+                put_int(buf, -70 + (v + 1) / 2, 0);
+                put_str(buf + 3, " DB");
+            }
+            if (k == 1) put_int(buf, harm_choice(v, 49) - 24, 1);
+            if (k == 2) put_str(buf, v >= 50 ? "ON" : "OFF");
+            if (k == 3) put_str(buf, v >= 50 ? "BASS" : "GUITAR");
+            if (k == 4) put_str(buf, bends[harm_choice(v, 4)]);
+            if (k == 5) put_int(buf, 1 + harm_choice(v, 16), 0);
+            return 1;
+        }
         if (t == PX_SYN_PAD) { pad_text(buf, k, v); return 1; }
         if (t == PX_SYN_FLUTE && k == 0) { put_int(buf, (int)(flute_att_ms(x) + 0.5f), 0); return 1; }
 #endif
@@ -1005,6 +1019,15 @@ void px_preset_set_type(px_preset_t *p, int blk, uint8_t type)
         *px_param_slot(p, blk, PX_HARM_GLIDE) = 0;
         *px_param_slot(p, blk, PX_HARM_TRACKING) = 0;
     }
+#if PX_OWN_FX
+    if (blk == PX_B_SYN && p->type[blk] != type && (type == PX_SYN_MIDI || p->type[blk] == PX_SYN_MIDI)) {
+        *px_param_slot(p, blk, 5) = 0;
+        if (type == PX_SYN_MIDI) {
+            const uint8_t defaults[] = {40, 50, 0, 0, 0};
+            memcpy(p->p[blk], defaults, sizeof defaults);
+        }
+    }
+#endif
     p->type[blk] = type;
 }
 static void blk(px_preset_t *p, int b, int on, int type, int a, int c, int d, int e, int f)
@@ -4994,29 +5017,119 @@ static __attribute__((noinline)) float harm_period(const float *end, int min_lag
     return candidate;
 }
 
+static int pitch_update(float period, float sr, int bass, uint8_t *tracked, uint8_t *pending, uint8_t *misses, float *fractional)
+{
+    if (period <= 0.0f) {
+        *pending = 0;
+        if (*misses < 3) (*misses)++;
+        if (*misses == 3) *tracked = 0;
+        return 0;
+    }
+    const int previous = *tracked;
+
+    *misses = 0;
+    float pitch = 69.0f + logf(sr / (period * 440.0f)) * 17.31234f;
+    int note = (int)(pitch + 0.5f);
+    if (*tracked && px_abs(pitch - (float)*tracked) < (bass ? 0.73f : 0.62f)) note = *tracked;
+    if (bass && previous != note && *pending != note) {
+        *pending = (uint8_t)note;
+        return 0;
+    }
+    *pending = 0;
+    *fractional = pitch;
+    *tracked = (uint8_t)note;
+    return 1;
+}
+
+#if PX_OWN_FX
+/* Called only by CPU0's ADC interrupt, before the input EQ and both DSP lanes.
+ * One linear history keeps the radio's small CPU-only SRAM region sufficient. */
+uint32_t px_mid_detect(px_mid_detector *d, const uint32_t *adc, int frames, uint32_t config, uint32_t generation)
+{
+    if (d->config != config || d->generation != generation) {
+        memset(d, 0, sizeof *d);
+        d->config = config;
+        d->generation = generation;
+        d->threshold = expf((-70 + (int)((config & 127) + 1) / 2) * 0.11512925f);
+    }
+    const int bass = (config >> 15) & 1, dec = bass ? BASS_DEC : HARM_DEC;
+    const int hop = bass ? BASS_HOP : HARM_HOP;
+    const int maxlag = bass ? 70 : 86, minlag = bass ? 2 : 3;
+    const int range_index = (config >> 16) & 3;
+    const int range = range_index == 3 ? 24 : range_index == 2 ? 12 : range_index == 1 ? 2 : 0;
+    for (int i = 0; i < frames; i++) {
+        float x = (float)((int32_t)(adc[i * 2] << 8) >> 8) / 8388608.0f;
+        float a = px_abs(x);
+        d->env *= 0.9991f;
+        if (a > d->env) d->env = a;
+        d->slow += (d->env - d->slow) * 0.00065f;
+        if (d->cooldown) d->cooldown--;
+        if (!d->gate || (!d->cooldown && a >= d->threshold && a > d->slow * 2.3f)) {
+            if (a < d->threshold) continue;
+            d->gate = 1;
+            d->cooldown = 3500;
+            d->filled = d->phase = d->hop = d->pending = d->tracked = d->misses = 0;
+            d->sum = d->lp = d->peak = 0;
+            d->attack = 1;
+        }
+        if (d->env < 0.55f * d->threshold) {
+            d->gate = 0;
+            d->packet = 0;
+            continue;
+        }
+        if (a > d->peak) d->peak = a;
+        d->sum += x;
+        if (++d->phase < dec) continue;
+        d->phase = 0;
+        d->lp += 0.65f * (8.0f * d->sum / dec - d->lp);
+        d->sum = 0;
+        if (d->filled == PX_HARM_HISTORY) {
+            for (int j = hop; j < PX_HARM_HISTORY; j++) d->history[j-hop] = d->history[j];
+            d->filled -= hop;
+        }
+        d->history[d->filled++] = d->lp;
+        int available = d->filled - HARM_WINDOW;
+        if (++d->hop < hop || available < (bass ? minlag + 2 : maxlag)) continue;
+        d->hop = 0;
+        int limit = available < maxlag ? available : maxlag;
+        float period = harm_period(d->history + d->filled, minlag, limit, bass);
+        if (bass && limit < maxlag && period * 2 + 1 > limit) period = 0;
+        float pitch;
+        if (!pitch_update(period * dec, 44100, bass, &d->tracked, &d->pending, &d->misses, &pitch)) {
+            if (d->misses >= 3) d->packet = 0;
+            continue;
+        }
+        int transpose = (int)((config >> 7) & 127) - 24;
+        pitch += transpose;
+        int anchor = d->tracked + transpose;
+        if (range && d->packet && !d->attack && px_abs(pitch - d->anchor) <= range) anchor = d->anchor;
+        else if (range) anchor = (int)(pitch + 0.5f);
+        if (anchor < 0) anchor = 0;
+        if (anchor > 127) anchor = 127;
+        d->anchor = anchor;
+        if (d->attack || !d->packet) {
+            d->serial = (d->serial + 1) & 7;
+            int vel = (int)(127 * d->peak / (0.085f + d->peak));
+            d->velocity = config & (1u << 14) ? (vel ? vel : 1) : 100;
+            d->attack = 0;
+        }
+        int bend = range ? (int)(8192 + (pitch-anchor) * (8192.0f / range)) : 8192;
+        if (bend < 0) bend = 0;
+        if (bend > 16383) bend = 16383;
+        d->packet = (anchor+1u) | ((uint32_t)bend << 8) | ((uint32_t)d->velocity << 22) | ((uint32_t)d->serial << 29);
+    }
+    return d->packet;
+}
+#endif
+
 static __attribute__((noinline)) void harm_update(px_engine *e, float period, const uint8_t *scale, int key,
                                                   int first, int second)
 {
-    if (period <= 0.0f) {
-        e->harm.pending_note = 0;
-        if (e->harm.misses < 3) e->harm.misses++;
-        if (e->harm.misses == 3) e->harm.note = 0;
-        return;
-    }
-    const int previous = e->harm.note;
-    const int bass = e->harm.tracking == 2;
-    e->harm.misses = 0;
-    float pitch = 69.0f + logf(e->sr / (period * 440.0f)) * 17.31234f;
-    int note = (int)(pitch + 0.5f);
-    if (e->harm.note && px_abs(pitch - (float)e->harm.note) < (bass ? 0.73f : 0.62f)) note = e->harm.note;
-    if (bass && previous != note && e->harm.pending_note != note) {
-        e->harm.pending_note = (uint8_t)note;
-        return;
-    }
-    e->harm.pending_note = 0;
+    int previous = e->harm.note;
+    float pitch;
+    if (!pitch_update(period, e->sr, e->harm.tracking == 2, &e->harm.note, &e->harm.pending_note, &e->harm.misses, &pitch)) return;
     e->harm.period = period;
-    e->harm.note = (uint8_t)note;
-
+    int note = e->harm.note;
     int pc = (note + 12 - key) % 12, degree = 0;
     while (scale[degree + 1] <= pc) degree++;
     if (scale[degree + 1] - pc < pc - scale[degree]) degree++;
@@ -5154,6 +5267,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         int b = e->ord[i];
 #if PX_OWN_FX
         if (b == rt_at) rt_i = ns;
+        if (b == PX_B_SYN && syn_t == PX_SYN_MIDI) continue;
         if (b != PX_B_GATE && !p->on[b] && !((b == PX_B_DELAY && px_tl.ring[0]) || (b == PX_B_REVERB && px_tl.ring[1]))) {
             if (b == PX_B_DELAY || b == PX_B_REVERB) px_sd_dirty[b == PX_B_REVERB] = 1u;   /* (test build 42: STEREO's side) */
             if (b == PX_B_MOD) px_sdm_dirty = 1u;

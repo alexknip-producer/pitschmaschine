@@ -875,6 +875,19 @@ static void a_bt_fill(void)
     if (!a_mute && !a_nan && !(a_xft == 0 && a_xf == 0.0f)) bt_ring_mix2(&bt_ring, bt_mix, bt_side, A_FR, bt_gain);
 }
 #endif
+#if PX_OWN_FX
+static int midi_out_try(uint32_t pkt);
+static uint32_t midi_out_room(void);
+#include "px_note_out.h"
+static px_mid_detector note_detector __attribute__((section(".bss.lo2.note_detector")));
+static __attribute__((noinline)) void note_input(const uint32_t *s, unsigned n)
+{
+    note_desired = px_mid_detect(&note_detector, s, n, note_config, note_generation);
+    note_ack = note_generation;
+}
+#define PX_NOTE_SERVICE() note_service(mid_usb_up && !usb.suspended, usb.resets)
+#define PX_NOTE_HOLD(on) (note_hold = (on))
+#endif
 static void a_block(const uint8_t *data, int len)      /* a guitar block: its DSP started, or run */
 {
 #if DSP_CPU1
@@ -910,6 +923,7 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
 #endif
     }
 #if PX_OWN_FX
+    if (note_config) note_input(s, n);
     if (pk > a_ipk) a_ipk = pk;
 #endif
 #if PX_OWN_FX

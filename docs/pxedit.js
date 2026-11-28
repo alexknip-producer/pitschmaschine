@@ -443,7 +443,7 @@ export function presetToJSON(q, cat, slot) {
   const harmony = cat.blocks.find((b) => b.label === "PIT")?.types.find((t) => t?.name === "HARMONIZER");
   return {
     slot: slot === undefined ? undefined : slot + 1,
-    v: cat.blocks.some(b => b.types.some(t => t?.name === "BASS SYNTH" && t.params[5]?.name === "OCT 0")) ? 57 : harmonyFormat(harmony),
+    v: cat.blocks.some(b => b.types.some(t => t?.name === "MIDI OUT")) ? 59 : cat.blocks.some(b => b.types.some(t => t?.name === "BASS SYNTH" && t.params[5]?.name === "OCT 0")) ? 57 : harmonyFormat(harmony),
     name: q.name,
     blocks: cat.blocks.map((b, i) => ({ block: b.label, on: !!q.on[i], type: b.types[q.type[i]] ? b.types[q.type[i]].name : q.type[i], params: [...q.p[i]] })),
     order: q.order.map((i) => cat.blocks[i] ? cat.blocks[i].label : i),

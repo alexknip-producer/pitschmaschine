@@ -90,6 +90,42 @@ static void reset(void)
     px_midi_service();                              /* first look: the pedal learns what it is playing */
 }
 
+#if PX_OWN_FX
+static uint32_t midi_preset_generation;
+#include "px_note_out.h"
+static void note_out_test(void)
+{
+    const unsigned want = 61 | (10000u<<8) | (100u<<22);
+    for (unsigned ch=0; ch<16; ch++) {
+        PRESET.on[PX_B_SYN]=1;
+        px_preset_set_type(&PRESET,PX_B_SYN,PX_SYN_MIDI);
+        *px_param_slot(&PRESET,PX_B_SYN,5)=(ch*101+15)/16;
+        note_service(1,0);
+        note_ack=note_generation; note_desired=want;
+        note_service(1,0);
+        ok(pop_out()==(14u|((0xe0+ch)<<8)|(16u<<16)|(78u<<24)) && pop_out()==(9u|((0x90+ch)<<8)|(60u<<16)|(100u<<24)), "bend before Note On on the preset channel");
+        note_hold=1; note_desired=0; note_service(1,0);
+        ok(!pop_out(),"held gate closure sends nothing");
+        note_desired=want^(1u<<29); note_hold=0; note_service(1,0);
+        ok(!pop_out(),"release on same pitch skips attack");
+        note_hold=1; note_desired=want+1; note_service(1,0);
+        ok(!pop_out(),"held pitch change sends nothing");
+        note_hold=0; note_service(1,0);
+        ok(((pop_out()>>16)&127)==60 && (pop_out()&15)==14 && (pop_out()&15)==14 && ((pop_out()>>16)&127)==61,"release switches to the currently detected note");
+        note_hold=1; midi_preset_generation++;
+        *px_param_slot(&PRESET,PX_B_SYN,5)=((ch+1)%16*101+15)/16;
+        mo_w=mo_r+MQ; note_service(1,0);
+        ok(note_sent!=0,"full ring retains the outstanding Note Off");
+        mo_r=mo_w; note_service(1,0);
+        ok(pop_out()==(8u|((0x80+ch)<<8)|(61u<<16)) && pop_out()==(14u|((0xe0+ch)<<8)|(64u<<24)), "preset change under HOLD releases and centres old channel");
+        note_hold=0; note_desired=0;
+    }
+    note_service(0,1); note_service(1,1);
+    ok(mo_w-mo_r==32,"USB reconnect silences and centres all previously used channels");
+    mo_r=mo_w;
+}
+#endif
+
 int main(void)
 {
     reset();
@@ -666,5 +702,8 @@ int main(void)
     }
 #endif
     printf("\n%s\n", failed ? "MIDI glue tests FAILED" : "all MIDI glue tests passed");
+#if PX_OWN_FX
+    mo_r=mo_w; note_out_test();
+#endif
     return failed ? 1 : 0;
 }

@@ -12,9 +12,9 @@ let dragging = null;
 
 // ---- live editing (also what a learned MIDI control calls) ----
 let pendingParam = null, sendingParam = false;
-// GLIDE is PIT's sixth control. Its value lives in the spare fourth GT byte on the wire.
+// Extra PIT controls are stored in CAB. The sixth SYN control is stored in CMP.
 function paramRow(p, b, k) {
-  if (k === 5 && typeOf(p, b).params[k]?.name === "OCT 0") return [p.p[1], 4];
+  if (b === 11 && k === 5) return [p.p[1], 4];
   if (k === 6 && typeOf(p, b).params[k]?.name === "TRACKING") return [p.p[6], 4];
   return k === 5 && typeOf(p, b).params[k]?.name === "GLIDE" ? [p.p[6], 3] : [p.p[b], k];
 }
@@ -329,6 +329,11 @@ function renderNote() {
   const box = $("blocknote"), b = app.focus, p = app.st.preset;
   box.textContent = "";
   const type = typeOf(p, b);
+  if (type.name === "MIDI OUT") {
+    box.hidden = false;
+    box.append(h("p", {class: "dim", text: "Play single notes. Hold the right footswitch to freeze MIDI. Match your synth’s pitch bend range to BEND."}));
+    return;
+  }
   if (type.name === "HARMONIZER" && type.params[2]?.name === "SCALE") {
     box.hidden = false;
     const scale = type.params[2].texts?.[p.p[b][2]];

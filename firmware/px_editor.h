@@ -316,7 +316,13 @@ static UI_SMALL void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, a
     case ED_PUT:
         if (n < ED_P_SIZE) return;
         rc = ed_take_preset(a, &q) ? 0 : 1;
-        if (!rc) { PRESET = q; ed_ui_fix(); }
+        if (!rc) {
+            PRESET = q;
+#ifdef PX_NOTE_PRESET_CHANGED
+            PX_NOTE_PRESET_CHANGED();
+#endif
+            ed_ui_fix();
+        }
         ed_b((uint32_t)rc);
         break;
     case ED_SELECT:

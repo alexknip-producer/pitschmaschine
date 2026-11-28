@@ -121,6 +121,9 @@ build/nam_keep_bt > build/nam_keep_bt.log || { cat build/nam_keep_bt.log; exit 1
 echo "== NAM (fixed point against the float reference, every factory model)"
 $CC -O2 -DPXN_EMUVEC -Iengine tests/engine/nam_test.c engine/px_nam.c -o build/nam_test
 if python3 -c "import numpy" 2>/dev/null; then mkdir -p build/nam; python3 tests/test_nam.py build/nam_test > build/nam/log.txt || { cat build/nam/log.txt; exit 1; }; tail -1 build/nam/log.txt; else echo "(numpy not installed: NAM comparison skipped)"; fi
+echo "== tracked harmony and MIDI OUT"
+$CC -O2 -DPX_OWN_FX=1 -Iengine tests/engine/harmony_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/harmony_test
+build/harmony_test
 echo "== preset store"
 $CC -O1 -Iengine tests/test_store.c engine/px_dsp.c firmware/px_math.c -lm -o build/test_store && build/test_store | tail -2
 # (the Bluetooth audio image's, test build 39: the controls learned on the pedal ride in each copy, through power cuts)

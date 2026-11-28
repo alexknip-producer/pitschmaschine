@@ -18,7 +18,7 @@
 #endif
 #define FELUCCA_ID "FM-1_900"
 /* the Bluetooth audio test build (docs/BT-AUDIO-TEST.md): its boot text and its id for the second core's bar (app_main) */
-#define BT_TEST_BUILD 58
+#define BT_TEST_BUILD 59
 #define BT_STR_(x) #x
 #define BT_STR(x) BT_STR_(x)
 #define BT_TEST_BUILD_TEXT BT_STR(BT_TEST_BUILD)
@@ -300,7 +300,9 @@ static uint32_t master_vol = 80;        /* 0..100, follows the MASTER knob (ADC 
 static void st_get(uint32_t k, px_preset_t *p);   /* px_store.h: the saved preset of slot k, else the factory one */
 static uint8_t preset_new;                             /* v40.3: a preset was loaded: the sound follows at once */
 #if PX_OWN_FX
-static void load_preset(uint32_t i) { st_get(i, &PRESET); preset_new = 1; PX_SC_LOAD(i); }   /* (test build 49: its scenes) */
+static uint32_t midi_preset_generation;
+#define PX_NOTE_PRESET_CHANGED() (++midi_preset_generation)
+static void load_preset(uint32_t i) { st_get(i, &PRESET); midi_preset_generation++; preset_new = 1; PX_SC_LOAD(i); }   /* (test build 49: its scenes) */
 #else
 static void load_preset(uint32_t i) { st_get(i, &PRESET); preset_new = 1; }
 #endif
@@ -363,7 +365,7 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PH_DIR  (*(volatile uint32_t *)0x501C8u)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
-#define OP_VERSION_NUM "58"
+#define OP_VERSION_NUM "59"
 #endif
 #ifndef OP_TAG
 #define OP_TAG ""
@@ -1186,6 +1188,9 @@ static void app_main(void)
             if (dv >= 2 || (nv == 0u && master_vol != 0u) || (nv == 100u && master_vol != 100u)) master_vol = nv;
         }
 #if !AUDIO_PROBE
+#ifdef PX_NOTE_SERVICE
+        PX_NOTE_SERVICE();
+#endif
         audio_poll(now, preset_new);     /* the sound follows the UI (preset, settings, volume), before the screen redraws */
         preset_new = 0;
         ui_render();                     /* redraws only what changed */

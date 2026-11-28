@@ -80,7 +80,7 @@ enum { PX_CAB_112JN, PX_CAB_212BLUE, PX_CAB_412GB, PX_CAB_412T75, PX_CAB_412V30,
 #define PX_IR_LEN 1024
 #if PX_OWN_FX
 enum { PX_SYN_ORGAN, PX_SYN_CHURCH, PX_SYN_STRINGS, PX_SYN_CHOIR, PX_SYN_MONO, PX_SYN_PWM, PX_SYN_BASS,
-       PX_SYN_12STR, PX_SYN_ACOUSTIC, PX_SYN_SITAR, PX_SYN_BARI, PX_SYN_PAD, PX_SYN_FLUTE, PX_SYN_COUNT };   /* (test build 44: FLUTE) */
+       PX_SYN_12STR, PX_SYN_ACOUSTIC, PX_SYN_SITAR, PX_SYN_BARI, PX_SYN_PAD, PX_SYN_FLUTE, PX_SYN_MIDI, PX_SYN_COUNT };   /* (test build 44: FLUTE) */
 #else
 enum { PX_SYN_ORGAN, PX_SYN_CHURCH, PX_SYN_STRINGS, PX_SYN_CHOIR, PX_SYN_MONO, PX_SYN_PWM, PX_SYN_BASS,
        PX_SYN_12STR, PX_SYN_ACOUSTIC, PX_SYN_SITAR, PX_SYN_BARI, PX_SYN_COUNT };
@@ -104,7 +104,7 @@ typedef struct {
 
 /* Sixth logical PIT parameter uses a spare byte in the existing preset and SysEx layout. */
 enum { PX_HARM_GLIDE = PX_NPAR, PX_HARM_TRACKING, PX_GLIDE_SLOT = 3, PX_TRACKING_SLOT = 4 };
-/* Bass Synth uses the spare fifth CMP byte for its sixth knob. */
+/* Mutually exclusive SYN models share the spare fifth CMP byte for OCT 0 / CHANNEL. */
 enum { PX_BASS_OCT0 = PX_NPAR, PX_OCT0_SLOT = 4 };
 static inline uint8_t *px_param_slot(px_preset_t *p, int b, int k)
 {
@@ -179,6 +179,15 @@ typedef struct { float b0, b1, a1, z; } px_op;      /* first-order section (RC) 
 typedef struct { float x[6], y[6]; } px_hb;           /* v38: a half-band filter's all-pass sections (x2 up or down) */
 
 #define PX_HARM_HISTORY 128
+#if PX_OWN_FX
+typedef struct {
+    float history[PX_HARM_HISTORY], threshold, env, slow, peak, sum, lp;
+    uint32_t config, generation, packet;
+    int cooldown, gate, phase, filled, hop, attack, serial, anchor, velocity;
+    uint8_t tracked, pending, misses;
+} px_mid_detector;
+uint32_t px_mid_detect(px_mid_detector *, const uint32_t *adc, int frames, uint32_t config, uint32_t generation);
+#endif
 #define PX_PS_N 2048                   /* pitch shifter buffer (46 ms) */
 #if PX_OWN_FX
 #define PX_LO_DEC 8                    /* LOW OCTAVE: its low band at sr / 8 (5.5 kHz) */

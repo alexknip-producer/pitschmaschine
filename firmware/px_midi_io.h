@@ -191,7 +191,12 @@ static void px_midi_service(void)
                                                 * packets would be dropped as lost, chip/usb_host.c uh_tx_poll) */
 #endif
     if (!usb_midi_out_ready()) { px_midi_tx_sync(&mid_tx, &PRESET, cur_preset); return; }
-    while (midi_out_room()) {
+#ifdef PX_NOTE_SERVICE
+    const unsigned reserve = note_config || note_sent || note_recover ? 4 : 0;
+#else
+    const unsigned reserve = 0;
+#endif
+    while (midi_out_room() > reserve) {
         uint32_t pkt = px_midi_tx_next(&mid_tx, &mid_cfg, &PRESET, cur_preset);
         if (!pkt) break;
         midi_out_try(pkt);

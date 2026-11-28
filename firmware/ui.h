@@ -711,6 +711,16 @@ static int ui_learn_line(char *t, uint16_t *c)        /* a block page's footer f
         *c = GRN; return 1;
     }
     if (!UI_PAGE) return 0;
+#ifdef PX_NOTE_HOLD
+    if (ui_blk == PX_B_SYN && PRESET.on[PX_B_SYN] && PRESET.type[PX_B_SYN] == PX_SYN_MIDI) {
+        unsigned n = note_desired & 255u;
+        b_str(t, "CH "); b_num(t, 1 + PRESET.p[PX_B_COMP][PX_OCT0_SLOT] * 16u / 101u);
+        if (n) { b_str(t, "  NOTE "); b_num(t, n - 1u); }
+        if (note_hold) b_str(t, "  HOLD");
+        *c = note_hold ? UI_ACC : GRN;
+        return 1;
+    }
+#endif
     if (ui_item == 0u && px_midi_pl_count(cur_preset)) {   /* (MODEL, in a preset that has some: its table is there) */
         b_num(t, px_midi_pl_count(cur_preset)); b_str(t, " LEARNED  HOLD FX"); *c = UI_ACC; return 1;
     }
@@ -1331,6 +1341,16 @@ static void ui_knob(int dd, int fast)
                 if (k == PX_HARM_TRACKING) v = dd > 0 ? 100 : 0;
                 else if (k < PX_NPAR && k != 1) v = px_harm_step(k,*px_param_slot(&PRESET,ui_blk,k),dd);
             }
+#if PX_OWN_FX
+            if (ui_blk == PX_B_SYN && t == PX_SYN_MIDI) {
+                const uint8_t count[] = {51,49,2,2,4,16};
+                int steps = count[k], old = *px_param_slot(&PRESET, ui_blk, k);
+                int index = k == 0 ? (old+1)/2 : (k == 2 || k == 3) ? old >= 50 : old * steps / 101;
+                index += dd;
+                v = k == 0 ? 2 * index : (index * 101 + steps - 1) / steps;
+                if ((k == 2 || k == 3) && index <= 0) v = 0;
+            }
+#endif
             if (v < 0) v = 0;
             if (v > 100) v = 100;
             *px_param_slot(&PRESET, ui_blk, k) = (uint8_t)v;
@@ -2397,6 +2417,10 @@ static void ui_turn(int dd, int fast)  /* the PARA knob, one detent (fast: turne
     else if (ui_mode == M_DIAG) diag_turn();
     else if (ui_mode != M_TUNER) ui_knob(dd, fast);
 }
+#if PX_OWN_FX
+static uint8_t note_left_pending;
+static int ui_note_on(void) { return PRESET.on[PX_B_SYN] && PRESET.type[PX_B_SYN] == PX_SYN_MIDI; }
+#endif
 static void ui_press(int b, uint32_t now)   /* a button's plain press: at its press, PUSH HOME FX at a short release */
 {
     if (b == UB_FSUP || b == UB_FSDN) {        /* v42: both footswitches = the tuner. The first acts at once, as always; the
@@ -2414,7 +2438,8 @@ static void ui_press(int b, uint32_t now)   /* a button's plain press: at its pr
                 for (int k = 0; k < PX_NBLK; k++) PRESET.on[k] = (uint8_t)(ug.fs_on >> k & 1u);
             }
             else if (ug.fs_sc) { ui_scene_recall(ug.fs_sc - 1u); sc_sel = px_sc.cur; }   /* (49) */
-            else return;
+            else if (!ui_note_on() && !note_left_pending) return;
+            note_left_pending = 0;
             ug.feet = 1;
 #else
             if (d) { ui_preset_step(-d); ui_action(UA_FEET); }
@@ -2424,6 +2449,11 @@ static void ui_press(int b, uint32_t now)   /* a button's plain press: at its pr
         ug.fs = (int8_t)b; ug.fs_t = now; ui_stepped = 0;
 #if PX_OWN_FX
         ug.fs_pad = 0; ug.fs_sc = 0; ug.fs_tog = 0;
+        if (ui_note_on()) {
+            ug.fs_dir = 0;
+            note_left_pending = b == UB_FSDN;
+            return;
+        }
 #endif
         ui_action(b);
         ug.fs_dir = (int8_t)ui_stepped;
@@ -2467,6 +2497,13 @@ static void ui_buttons(uint32_t now, uint32_t held)   /* every pass: which butto
         if ((up >> b & 1u) && timed && !ug.fired[b]) ui_press(b, now);
     }
 #if PX_OWN_FX
+#ifdef PX_NOTE_HOLD
+    PX_NOTE_HOLD(ui_note_on() && (held & (1u << UB_FSUP)));
+#endif
+    if (note_left_pending && (!(held & (1u << UB_FSDN)) || now - ug.fs_t >= UI_FEET)) {
+        note_left_pending = 0;
+        ui_action(UB_FSDN);
+    }
     if (ug.feet && ((held & 3u) != 3u || now - ug.fs_t >= UI_HOLD_HOME)) {   /* beta 54: both footswitches: let go soon, their next */
         ug.feet = 0;                                   /* mode; held 0.7 s (as HOME), the tuner */
         if ((held & 3u) == 3u) ui_action(UA_FEET); else ui_feet_mode();

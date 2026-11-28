@@ -243,7 +243,7 @@ if bd is not None and bw and b0 and c1s and c1e:   # the Bluetooth audio image (
     # music's mix buffer and the firmware's initialised data (the output stage's gains, the NAM network's kernel pointers),
     # which the second core reads and writes in every block, lay there. Every input section of a non-library file inside
     # [bd_base, bd_base + 64 KB), from the link map, must be one of these (CPU0 and the radio only):
-    cpu0_only={".bd_base",".bss.lo2.bt_ring",".bss.lo2.sbc",".bss.lo.nm_stage",".bss.bt_heap",".bss.bt_canary",".sdp_record_item"}
+    cpu0_only={".bss.lo2.note_detector",".bd_base",".bss.lo2.bt_ring",".bss.lo2.sbc",".bss.lo.nm_stage",".bss.bt_heap",".bss.bt_canary",".sdp_record_item"}
     cpu0_files=("bt_sbc.o","iis.o","bt_rt.o")   # (the SBC decoder, the I2S driver, the runtime: the radio's task and CPU0's interrupt)
     mp=f"{out}/openpocket.map"
     if os.path.exists(mp):
