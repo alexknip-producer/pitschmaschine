@@ -471,14 +471,14 @@ static const tdef T_SYN[PX_SYN_COUNT] = {
 /* drives: each knob has a role; the name shown comes from the role */
 enum { R_DRIVE, R_DIST, R_FUZZ, R_SUST, R_BOOST, R_TONE, R_TREBLE, R_LEVEL, R_BASS, R_VOICE, R_GATE, R_BIAS,
 #if PX_OWN_FX
-       R_LOW, R_HIGH, R_TIGHT, R_BRIGHT, R_BLEND, R_RANGE, R_NROLE };
+       R_LOW, R_HIGH, R_TIGHT, R_BRIGHT, R_BLEND, R_RANGE, R_FILTER, R_MIX, R_NROLE };
 #else
        R_LOW, R_HIGH, R_TIGHT, R_BRIGHT, R_BLEND, R_NROLE };
 #endif
 static const char *const ROLE_NAME[R_NROLE] = {"DRIVE", "DIST", "FUZZ", "SUSTAIN", "BOOST", "TONE", "TREBLE", "LEVEL",
 #if PX_OWN_FX
                                                "BASS", "VOICE", "GATE", "BIAS", "LOW", "HIGH", "TIGHT", "BRIGHT", "BLEND",
-                                               "RANGE"};
+                                               "RANGE", "FILTER", "MIX"};
 #else
                                                "BASS", "VOICE", "GATE", "BIAS", "LOW", "HIGH", "TIGHT", "BRIGHT", "BLEND"};
 #endif
@@ -516,7 +516,8 @@ static const drv_v DV[PX_DRV_COUNT] = {
      * input capacitor's high-pass (RANGE: TB_HZ, FULL / MID / TREBLE as the three-way switch of the later clones), the
      * guitar's resonance with it (a broad peak at 2.6 kHz), the transistor's soft, lopsided clipping (bias: the top half
      * goes first, even harmonics), its rolled-off top (6.5 kHz). BOOST 12..36 dB into it; the level: TB_LEVEL */
-    {"TREBLE BOOST", L3(R_BOOST, R_RANGE, R_LEVEL), 1600.0f, 0.0f, 0.0f, 2600.0f, 2.5f, 8.0f, 12.0f, 36.0f, CL_ASYM, TM_LP, 6500.0f, 6500.0f, 0.0f, 0.0f, 0.0f, 30.0f, 0.0f},
+    [PX_DRV_RUSSIAN] = {"RUSSIAN RAT", L4(R_SUST,R_FILTER,R_LEVEL,R_MIX)},
+    [PX_DRV_TREBLE] = {"TREBLE BOOST", L3(R_BOOST, R_RANGE, R_LEVEL), 1600.0f, 0.0f, 0.0f, 2600.0f, 2.5f, 8.0f, 12.0f, 36.0f, CL_ASYM, TM_LP, 6500.0f, 6500.0f, 0.0f, 0.0f, 0.0f, 30.0f, 0.0f},
 #endif
 };
 #if PX_OWN_FX
@@ -1028,6 +1029,9 @@ void px_preset_set_type(px_preset_t *p, int blk, uint8_t type)
         }
     }
 #endif
+#if PX_OWN_FX
+    if (blk == PX_B_DRIVE && type == PX_DRV_RUSSIAN && type != p->type[blk]) p->p[blk][3] = 100;
+#endif
     p->type[blk] = type;
 }
 static void blk(px_preset_t *p, int b, int on, int type, int a, int c, int d, int e, int f)
@@ -1422,6 +1426,20 @@ static void rc_drive(px_engine *e)
     const px_preset_t *p = &e->cur;
     float sr = e->sr, osr = sr * (float)(e->drv_os ? e->drv_os : PX_OVERSAMPLE);
     int t = p->type[PX_B_DRIVE] % PX_DRV_COUNT;
+#if PX_OWN_FX
+    if (t == PX_DRV_RUSSIAN) {
+        const uint8_t *q = p->p[PX_B_DRIVE];
+        float pot = f01(q[1]);
+        float resistance = 1500 + 100000 * (expf(4.39445f * pot)-1) / 80;
+        e->drv_gain = db2lin(9 + 39*f01(q[0]));
+        e->drv_level = 2*f01(q[2]);
+        e->drv_blend = f01(q[3]);
+        e->drv_dck = 1-expf(-1/(sr*resistance*3.3e-9f));
+        e->drv_off = 1-expf(-2*PI_F*3183/(4*sr));
+        e->drv_gate = 1-expf(-2*PI_F*12/sr);
+        return;
+    }
+#endif
     const drv_v *d = &DV[t];
 #ifdef PX_FIT
     if (px_fit_drv_on) { d = &px_fit_drv; t = -1; }     /* the fitter's candidate: no per-type special case */
@@ -2808,6 +2826,12 @@ void px_engine_set(px_engine *e, const px_preset_t *p)
 #endif
     if (px_order_valid(p->order)) for (int i = 0; i < PX_NBLK; i++) e->ord[i] = p->order[i];
     else px_order_default(e->ord);
+#if PX_OWN_FX
+    memset(e->rat_last,0,sizeof e->rat_last);
+    memset(e->rat_primitive,0,sizeof e->rat_primitive);
+    e->rat_filter = e->rat_mid = e->rat_input = 0;
+    e->parallel_mix = f01(p->p[PX_B_DRIVE][3]);
+#endif
     px_recalc(e);
     e->run = e->cur;                                   /* v38: nothing gliding, nothing fading */
     wl_clear(e);                                       /* v39: the lanes start empty (the output fades in) */
@@ -3137,6 +3161,57 @@ static float px_os_t[PX_OVERSAMPLE * PX_MAX_BLOCK] PX_LO(px_os_t), px_os_h[PX_OV
 /* v40.4: the oversampled sections' input at the base rate (the drive's, or a fitted amp's: one at a time), and the delay's
  * and the reverb's wet output when they run in the chain: not on px_engine_part's stack (the second core's is 2.8 KB) */
 static float px_os_p[PX_MAX_BLOCK] PX_LOB(px_os_p), px_wb[2][PX_MAX_BLOCK] PX_LOB(px_wb);
+#if PX_OWN_FX
+/* GPL-3.0-only, adapted from Pocket-Onyx fx_drive.c by 28spawn. */
+static inline float fast_ln_1_4(float x) {
+    float e = 0.0f;
+    if (x >= 2.0f) { x *= 0.5f; e = 0.6931472f; }
+    if (x >= 2.0f) { x *= 0.5f; e += 0.6931472f; }
+    const float z = (x - 1.0f) / (x + 1.0f);
+    const float z2 = z * z;
+    return e + 2.0f * z * (1.0f + z2 * (0.33333334f + z2 * (0.2f + z2 * (0.14285715f + z2 * 0.11111111f))));
+}
+static inline float tanh_a_F(float v) {
+    float a = __builtin_fabsf(v);
+    if (a > 3.0f) return a - 0.65163f;
+    float v2 = v * v;
+    return v2 * (1.0f / 18.0f) + 1.3333333f * fast_ln_1_4(1.0f + v2 * (1.0f / 3.0f));
+}
+
+static inline float rat_diode(px_engine *e, int stage, float x)
+{
+    float prev = e->rat_last[stage], F = tanh_a_F(x);
+    float delta = x-prev, mid = (x+prev)*0.5f;
+    float y = px_abs(delta)>0.001f ? (F-e->rat_primitive[stage])/delta : px_tanh(mid);
+    e->rat_last[stage] = x;
+    e->rat_primitive[stage] = F;
+    return y;
+}
+static inline float parallel_drive(px_engine *e, float dry, float wet)
+{
+    e->parallel_mix += 0.009f*(e->drv_blend-e->parallel_mix);
+    if (px_abs(e->drv_blend-e->parallel_mix)<0.00001f) e->parallel_mix=e->drv_blend;
+    return dry*(1-e->parallel_mix)+wet*e->parallel_mix;
+}
+static __attribute__((noinline)) void russian_block(px_engine *e, float *x, int n)
+{
+    for (int i=0;i<n;i++) {
+        e->rat_input += e->drv_gate*(x[i]-e->rat_input);
+        px_os_p[i]=(x[i]-e->rat_input)*e->drv_gain;
+    }
+    os_up(e->os_b,px_os_p,px_os_u,n,4);
+    for (int i=0;i<n*4;i++) {
+        float a=rat_diode(e,0,px_os_u[i]);
+        e->rat_mid += e->drv_off*(a-e->rat_mid);
+        px_os_u[i]=rat_diode(e,1,3.3f*e->rat_mid);
+    }
+    os_down(e->os_b,px_os_u,px_os_p,n,4);
+    for (int i=0;i<n;i++) {
+        e->rat_filter += e->drv_dck*(px_os_p[i]-e->rat_filter);
+        x[i]=parallel_drive(e,x[i],e->rat_filter*e->drv_level);
+    }
+}
+#endif
 static void drive_block(px_engine *e, float *u, int n, int os)   /* (static buffers: off the interrupt's stack) */
 {
 #if PX_OWN_FX
@@ -5301,7 +5376,11 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     const float pg = e->patch_g;
     /* DRIVE right before AMP: one oversampled section for both (set A). Otherwise each its own: the amp keeps
      * set A, a drive elsewhere takes set B (set A when the amp does not oversample). */
-    const int pair = drv_on && amp_on && ip_amp == ip_drv + 1 &&
+    const int pair =
+#if PX_OWN_FX
+                     p->type[PX_B_DRIVE] < PX_DRV_RUSSIAN &&
+#endif
+                     drv_on && amp_on && ip_amp == ip_drv + 1 &&
                      e->bf[PX_B_DRIVE] == 1.0f && e->bfa[PX_B_DRIVE] == 1.0f && e->bf[PX_B_AMP] == 1.0f &&
                      e->bfa[PX_B_AMP] == 1.0f;         /* v38: not while one of them fades (each fades on its own) */
     /* supply sag: slow (~11 ms), its two divisions once a block (divisions are slow on the pedal's FPU) */
@@ -5407,6 +5486,12 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         if (sblk == PX_B_DRIVE) {                        /* drive (+ the fitted amp's preamp when it comes right after:
                                                             pair), oversampled, stage by stage over the block. Set A, or B
                                                             when the amp oversamples on its own; set C at x2 before NAM */
+#if PX_OWN_FX
+            if (drv_on && p->type[PX_B_DRIVE] == PX_DRV_RUSSIAN) {
+                russian_block(e,xb,n);
+                goto faded;
+            }
+#endif
             if (drv_on) {
                 const int both = pair && amp_os;
                 const int os = (!both && e->drv_os == 2) ? 2 : PX_OVERSAMPLE, no = os * n;
