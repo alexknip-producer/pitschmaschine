@@ -57,7 +57,7 @@ enum { PX_SFX_AUTOWAH, PX_SFX_LFOWAH, PX_SFX_RING, PX_SFX_CRUSH, PX_SFX_SLICER, 
 enum { PX_SFX_AUTOWAH, PX_SFX_LFOWAH, PX_SFX_RING, PX_SFX_CRUSH, PX_SFX_SLICER, PX_SFX_LOFI, PX_SFX_SYNTH, PX_SFX_COUNT };
 #endif
 #if PX_OWN_FX   /* test build 40: TREBLE BOOST, a germanium treble booster (BOOST, RANGE FULL / MID / TREBLE, LEVEL) */
-enum { PX_DRV_TS9, PX_DRV_KLON, PX_DRV_M77, PX_DRV_HM2, PX_DRV_TREBLE, PX_DRV_RUSSIAN, PX_DRV_COUNT };
+enum { PX_DRV_TS9, PX_DRV_KLON, PX_DRV_M77, PX_DRV_HM2, PX_DRV_TREBLE, PX_DRV_RUSSIAN, PX_DRV_TUBE, PX_DRV_COUNT };
 #else
 enum { PX_DRV_TS9, PX_DRV_KLON, PX_DRV_M77, PX_DRV_HM2, PX_DRV_COUNT };
 #endif
@@ -297,7 +297,12 @@ typedef struct {
     /* sitar */
     int   syn_cl[6], syn_cp[6], syn_c0[6], syn_type; float syn_cs[6], syn_cfb, syn_cdamp, syn_buzz, syn_sym;
     /* drive */
-    px_bq drv_hp, drv_shelf, drv_lp, drv_mid, drv_t1, drv_t2, drv_t3;
+    union {
+        struct { px_bq drv_hp, drv_shelf, drv_lp, drv_mid, drv_t1, drv_t2, drv_t3; };
+#if PX_OWN_FX
+        struct { float tube_mem[33], tube_z[5], tube_p[6]; };
+#endif
+    };
     float drv_gain, drv_level, drv_blend, drv_bias, drv_off, drv_gate, drv_dcs, drv_dck, drv_shelf_lo, drv_mix;
     int   drv_clip, drv_tm, drv_np, drv_pre, drv_dcb;
 #if PX_OWN_FX

@@ -516,6 +516,7 @@ static const drv_v DV[PX_DRV_COUNT] = {
      * input capacitor's high-pass (RANGE: TB_HZ, FULL / MID / TREBLE as the three-way switch of the later clones), the
      * guitar's resonance with it (a broad peak at 2.6 kHz), the transistor's soft, lopsided clipping (bias: the top half
      * goes first, even harmonics), its rolled-off top (6.5 kHz). BOOST 12..36 dB into it; the level: TB_LEVEL */
+    [PX_DRV_TUBE] = {"TUBE DRIVER", L4(R_DRIVE,R_TONE,R_LEVEL,R_MIX)},
     [PX_DRV_RUSSIAN] = {"RUSSIAN RAT", L4(R_SUST,R_FILTER,R_LEVEL,R_MIX)},
     [PX_DRV_TREBLE] = {"TREBLE BOOST", L3(R_BOOST, R_RANGE, R_LEVEL), 1600.0f, 0.0f, 0.0f, 2600.0f, 2.5f, 8.0f, 12.0f, 36.0f, CL_ASYM, TM_LP, 6500.0f, 6500.0f, 0.0f, 0.0f, 0.0f, 30.0f, 0.0f},
 #endif
@@ -1042,7 +1043,7 @@ void px_preset_set_type(px_preset_t *p, int blk, uint8_t type)
         memcpy(p->p[blk],defaults,5);
         *px_param_slot(p,blk,5)=67;
     }
-    if (blk == PX_B_DRIVE && type == PX_DRV_RUSSIAN && type != p->type[blk]) p->p[blk][3] = 100;
+    if (blk == PX_B_DRIVE && type >= PX_DRV_RUSSIAN && type != p->type[blk]) p->p[blk][3] = 100;
 #endif
     p->type[blk] = type;
 }
@@ -1433,12 +1434,21 @@ static void rc_sfx(px_engine *e)
     }
 }
 
+#if PX_OWN_FX
+#include "px_baja.h"
+#endif
 static void rc_drive(px_engine *e)
 {
     const px_preset_t *p = &e->cur;
     float sr = e->sr, osr = sr * (float)(e->drv_os ? e->drv_os : PX_OVERSAMPLE);
     int t = p->type[PX_B_DRIVE] % PX_DRV_COUNT;
 #if PX_OWN_FX
+    if (t == PX_DRV_TUBE) {
+        const uint8_t *q=p->p[PX_B_DRIVE];
+        memcpy(e->tube_p,tube_input[q[0]],sizeof e->tube_p);
+        e->drv_mix=f01(q[1]); e->drv_level=f01(q[2]); e->drv_blend=f01(q[3]);
+        return;
+    }
     if (t == PX_DRV_RUSSIAN) {
         const uint8_t *q = p->p[PX_B_DRIVE];
         float pot = f01(q[1]);
@@ -2849,6 +2859,11 @@ void px_engine_set(px_engine *e, const px_preset_t *p)
     if (px_order_valid(p->order)) for (int i = 0; i < PX_NBLK; i++) e->ord[i] = p->order[i];
     else px_order_default(e->ord);
 #if PX_OWN_FX
+    if (p->type[PX_B_DRIVE]==PX_DRV_TUBE || was.type[PX_B_DRIVE]==PX_DRV_TUBE) {
+        memset(e->tube_mem,0,sizeof e->tube_mem);
+        memset(e->tube_z,0,sizeof e->tube_z);
+        memset(e->tube_p,0,sizeof e->tube_p);
+    }
     memset(e->rat_last,0,sizeof e->rat_last);
     memset(e->rat_primitive,0,sizeof e->rat_primitive);
     e->rat_filter = e->rat_mid = e->rat_input = 0;
@@ -5550,6 +5565,10 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                                                             pair), oversampled, stage by stage over the block. Set A, or B
                                                             when the amp oversamples on its own; set C at x2 before NAM */
 #if PX_OWN_FX
+            if (drv_on && p->type[PX_B_DRIVE] == PX_DRV_TUBE) {
+                for (int i=0;i<n;i++) xb[i]=parallel_drive(e,xb[i],tube_sample(e,xb[i]));
+                goto faded;
+            }
             if (drv_on && p->type[PX_B_DRIVE] == PX_DRV_RUSSIAN) {
                 russian_block(e,xb,n);
                 goto faded;
