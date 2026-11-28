@@ -42,3 +42,13 @@ manuals). All trademarks belong to their owners; OpenPocket is not affiliated wi
 
 No part of the official Pocket X / BlackBox firmware is in this repository. The installer's way back to the official
 firmware uses the file you download from the maker; it is checked in your browser and never uploaded.
+
+### Analogue effects in pitschmaschine 54.1
+
+| Effect | Source revision and attribution | Terms |
+| --- | --- | --- |
+| RUSSIAN RAT | 28spawn, Pocket-Onyx, `custom-fw/src/fx/fx_drive.c`, [d9dc075](https://github.com/28spawn/Pocket-Onyx/tree/d9dc07590eacd2bd66a66b56670598f3f62e2eda) | GPL-3.0-only |
+| MISTRESS | Dataforte, Eclectic Mistress, `src/eclecticmistress.dsp`, [ae51ddb](https://github.com/tristantarrant/eclectic-mistress/tree/ae51ddb642202ca155ca3972e867af46300f8f9f) | GPL-2.0-or-later, combined under GPLv3 |
+| TUBE DRIVER | Copyright (C) 2014 Guitarix project / MOD project, GxBaJaTubeDriver, `dsp/bajatubedriver.cc` and both DK-generated tables, [2edbb34](https://github.com/brummer10/GxBaJaTubeDriver.lv2/tree/2edbb344c4ab12abef7e4fa0bc076dbd139f549c) | GPL-2.0-or-later, combined under GPLv3 |
+
+Changes and measurements are recorded in [the 54.1 release report](docs/WHATS-NEW-v54.1.md).

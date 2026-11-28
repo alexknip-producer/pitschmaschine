@@ -335,6 +335,8 @@ function renderMap() {
       h("td", {}, cell({ kind: "type", b }, "Type", ccType(b))),
       Array.from({ length: NPAR }, (_, k) => {
         // (test build 53, protocol 8: the GT block's GTR TONE + PICKUP and INPUT are set on the pedal or here, by no controller)
+        if (b === 4 && k === 4 && typeOf(p, 8).name === "MISTRESS")
+          return h("td", {}, cell({kind: "param", b: 8, k: 5}, "MOD VOLUME", ccParam(4,4)));
         const setUp = T.params[k] && B.label === "GT" && k >= 3 && !!(app.ed && app.ed.hasInputPerPreset);
         return h("td", {}, T.params[k] && !setUp ? cell({ kind: "param", b, k }, T.params[k].name, ccParam(b, k))
           : h("span", { class: "cc-cell none", title: setUp ? `${T.params[k].name}: set on the pedal or in the Sound section, never by a controller (CC ${ccParam(b, k)} does nothing).`

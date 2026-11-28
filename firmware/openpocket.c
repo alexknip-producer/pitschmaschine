@@ -18,10 +18,10 @@
 #endif
 #define FELUCCA_ID "FM-1_900"
 /* the Bluetooth audio test build (docs/BT-AUDIO-TEST.md): its boot text and its id for the second core's bar (app_main) */
-#define BT_TEST_BUILD 60
+#define BT_TEST_BUILD 61
 #define BT_STR_(x) #x
 #define BT_STR(x) BT_STR_(x)
-#define BT_TEST_BUILD_TEXT BT_STR(BT_TEST_BUILD)
+#define BT_TEST_BUILD_TEXT "54.1"
 #include "fm1_time.h"
 #include "fm1_sys.h"
 #include "fm1_irq.h"
@@ -365,7 +365,8 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PH_DIR  (*(volatile uint32_t *)0x501C8u)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
-#define OP_VERSION_NUM "60"
+#define OP_VERSION_NUM "61"
+#define OP_RELEASE "54.1"
 #endif
 #ifndef OP_TAG
 #define OP_TAG ""
@@ -373,7 +374,10 @@ static void fm1_fault(const fm1_crash_t *c)
 #ifndef OP_GUARD_STACK      /* hardware stack-limit guard (fm1_guard.h). build.sh turns it off for the Bluetooth test image, */
 #define OP_GUARD_STACK 1    /* whose task stacks (ble_os.c) lie outside [_ustack_lo, _sstack_top]; app.ld checks this at link time */
 #endif
-#define OP_VERSION "v" OP_VERSION_NUM OP_TAG   /* shown at boot: changes with every released build */
+#ifndef OP_RELEASE
+#define OP_RELEASE OP_VERSION_NUM
+#endif
+#define OP_VERSION "v" OP_RELEASE OP_TAG   /* shown at boot: changes with every released build */
 #define PROBE 0            /* 1 = GPIO diagnostic: shows the pins that change at the bottom */
 #define ADC_PROBE 0        /* 1 = ADC diagnostic: shows the channels that move at the bottom (C2:512) */
 #define LED_PROBE 0        /* 1 = LED map (issue #8, led_probe.h): the knob picks a bit of the lights' 595, it blinks; no sound */

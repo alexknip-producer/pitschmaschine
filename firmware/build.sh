@@ -303,6 +303,8 @@ python3 "$HERE/../tools/mkloader.py" "$L/loader.bin" "$L/ota.bin"
 # ---- update packages for the web installer -> docs/firmware/ (PocketX_9NN.fwsc, BlackBox_9NN.fwsc, manifest.json) ----
 VER=$(sed -n 's/^#define OP_VERSION_NUM "\([0-9]*\)".*/\1/p' "$HERE/openpocket.c")
 [ -n "$CHAN" ] && VER="$TESTVER"
+LABEL=$(sed -n 's/^#define OP_RELEASE "\([0-9.]*\)".*/v\1/p' "$HERE/openpocket.c")
+[ -n "$CHAN" ] && LABEL="v$TESTVER"
 mkdir -p "$PKG"
 python3 "$HERE/../tools/pxpkg.py" "$APP" "$L/ota.bin" "$PKG" --version "$VER" \
-    --sdk-files "$HERE/sdk/packager"
+    --label "$LABEL" --sdk-files "$HERE/sdk/packager"

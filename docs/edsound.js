@@ -14,6 +14,7 @@ let dragging = null;
 let pendingParam = null, sendingParam = false;
 // Extra PIT controls are stored in CAB. The sixth SYN control is stored in CMP.
 function paramRow(p, b, k) {
+  if (b === 8 && k === 5) return [p.p[4], 4];
   if (b === 11 && k === 5) return [p.p[1], 4];
   if (k === 6 && typeOf(p, b).params[k]?.name === "TRACKING") return [p.p[6], 4];
   return k === 5 && typeOf(p, b).params[k]?.name === "GLIDE" ? [p.p[6], 3] : [p.p[b], k];

@@ -972,6 +972,10 @@ PX_SMALL int px_param_text(int b, int t, int k, int v, char *buf)
             buf[0] = (char)('0' + q / 10); buf[1] = '.'; buf[2] = (char)('0' + q % 10); buf[3] = 0; return 1; }
         { float db = (x - 0.5f) * 24.0f; put_int(buf, (int)(db + (db >= 0 ? 0.5f : -0.5f)), 1); return 1; }
     case PX_B_MOD:
+#if PX_OWN_FX
+        if (t == PX_MOD_MISTRESS && k == 3) { put_str(buf,v>=50?"ON":"OFF"); return 1; }
+        if (t == PX_MOD_MISTRESS && k == 5) { put_int(buf,(v*18+50)/100-12,1); return 1; }
+#endif
         if (t == PX_MOD_DIMENSION && k == 0) { put_int(buf, 1 + (int)(x * 3.99f), 0); return 1; }
         if (t == PX_MOD_ROTARY && k == 0) { put_str(buf, v < 50 ? "SLOW" : "FAST"); return 1; }
         break;
@@ -1445,7 +1449,7 @@ static void rc_drive(px_engine *e)
 #if PX_OWN_FX
     if (t == PX_DRV_TUBE) {
         const uint8_t *q=p->p[PX_B_DRIVE];
-        memcpy(e->tube_p,tube_input[q[0]],sizeof e->tube_p);
+        /* The input poles slew inside tube_sample after a DRIVE edit. */
         e->drv_mix=f01(q[1]); e->drv_level=f01(q[2]); e->drv_blend=f01(q[3]);
         return;
     }
@@ -1456,9 +1460,11 @@ static void rc_drive(px_engine *e)
         e->drv_gain = db2lin(9 + 39*f01(q[0]));
         e->drv_level = 2*f01(q[2]);
         e->drv_blend = f01(q[3]);
-        e->drv_dck = 1-expf(-1/(sr*resistance*3.3e-9f));
-        e->drv_off = 1-expf(-2*PI_F*3183/(4*sr));
-        e->drv_gate = 1-expf(-2*PI_F*12/sr);
+        e->drv_mix = 1-expf(-1/(4*sr*resistance*3.3e-9f));
+        /* V7C: 470k feedback shunted by two series 1 nF caps.
+         * Nominal RC pole; transistor loading is folded into the stage gain. */
+        e->drv_off = 1-expf(-1/(470000.0f*500e-12f*4*sr));
+        e->drv_gate = 1-expf(-2*PI_F*20/sr);
         return;
     }
 #endif
@@ -2878,6 +2884,9 @@ void px_engine_set(px_engine *e, const px_preset_t *p)
     }
 #endif
     px_recalc(e);
+#if PX_OWN_FX
+    if (p->type[PX_B_DRIVE]==PX_DRV_TUBE) memcpy(e->tube_p,tube_input[p->p[PX_B_DRIVE][0]],sizeof e->tube_p);
+#endif
     e->run = e->cur;                                   /* v38: nothing gliding, nothing fading */
     wl_clear(e);                                       /* v39: the lanes start empty (the output fades in) */
     e->gl_left = 0;
@@ -3250,14 +3259,15 @@ static __attribute__((noinline)) void russian_block(px_engine *e, float *x, int 
     }
     os_up(e->os_b,px_os_p,px_os_u,n,4);
     for (int i=0;i<n*4;i++) {
-        float a=rat_diode(e,0,px_os_u[i]);
+        float a=0.65f*rat_diode(e,0,px_os_u[i]*(1/0.65f));
         e->rat_mid += e->drv_off*(a-e->rat_mid);
-        px_os_u[i]=rat_diode(e,1,3.3f*e->rat_mid);
+        float clipped=0.65f*rat_diode(e,1,(3.3f/0.65f)*e->rat_mid);
+        e->rat_filter+=e->drv_mix*(clipped-e->rat_filter);
+        px_os_u[i]=e->rat_filter;
     }
     os_down(e->os_b,px_os_u,px_os_p,n,4);
     for (int i=0;i<n;i++) {
-        e->rat_filter += e->drv_dck*(px_os_p[i]-e->rat_filter);
-        x[i]=parallel_drive(e,x[i],e->rat_filter*e->drv_level);
+        x[i]=parallel_drive(e,x[i],px_os_p[i]*e->drv_level);
     }
 }
 #endif
@@ -3983,7 +3993,7 @@ static inline float pad_rand(px_engine *e)             /* 0 .. 1 */
 /* A new grain starts where it is in phase with the grain playing loudest now (the one nearest the middle of its
  * window): 24 starts 8 samples apart from a random one (35 ms: two periods of the low E, at sr / 8), then +-4 by
  * one, compared over 48 samples. Grains out of phase beat (the level wobbled 5 dB); in phase they do not. */
-static float px_pad_ref[48] PX_LO(px_pad_ref);       /* (the grain search's reference: off the second core's 2.8 KB stack) */
+static float px_pad_ref[48];       /* (the grain search's reference: off the second core's 2.8 KB stack) */
 static __attribute__((noinline)) void pad_grain_new(px_engine *e, int r, int g)
 {
     const int16_t *sl = pad_slice(e, r);

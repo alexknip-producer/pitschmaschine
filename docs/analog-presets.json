@@ -1,0 +1,990 @@
+{
+ "format": "openpocket-presets",
+ "version": 1,
+ "presets": [
+  {
+   "name": "RAT LEAD",
+   "v": 61,
+   "blocks": [
+    {
+     "block": "GT",
+     "on": false,
+     "type": "NOISE GATE",
+     "params": [
+      15,
+      50,
+      54,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "CMP",
+     "on": false,
+     "type": "STUDIO",
+     "params": [
+      30,
+      50,
+      50,
+      50,
+      0
+     ]
+    },
+    {
+     "block": "PIT",
+     "on": false,
+     "type": "OCTAVER",
+     "params": [
+      70,
+      50,
+      0,
+      0,
+      40
+     ]
+    },
+    {
+     "block": "SFX",
+     "on": false,
+     "type": "ENVELOPE WAH",
+     "params": [
+      60,
+      60,
+      60,
+      40,
+      0
+     ]
+    },
+    {
+     "block": "DRV",
+     "on": true,
+     "type": "RUSSIAN RAT",
+     "params": [
+      64,
+      54,
+      17,
+      100,
+      50
+     ]
+    },
+    {
+     "block": "AMP",
+     "on": false,
+     "type": "NAM",
+     "params": [
+      1,
+      50,
+      50,
+      50,
+      55
+     ]
+    },
+    {
+     "block": "CAB",
+     "on": false,
+     "type": "1x12 US OPEN",
+     "params": [
+      50,
+      50,
+      50,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "EQ",
+     "on": false,
+     "type": "5 BAND",
+     "params": [
+      50,
+      50,
+      50,
+      50,
+      50
+     ]
+    },
+    {
+     "block": "MOD",
+     "on": false,
+     "type": "CE CHORUS",
+     "params": [
+      30,
+      40,
+      40,
+      30,
+      50
+     ]
+    },
+    {
+     "block": "DLY",
+     "on": false,
+     "type": "DIGITAL",
+     "params": [
+      28,
+      30,
+      25,
+      50,
+      30
+     ]
+    },
+    {
+     "block": "REV",
+     "on": false,
+     "type": "PLATE",
+     "params": [
+      40,
+      50,
+      22,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "SYN",
+     "on": false,
+     "type": "ORGAN",
+     "params": [
+      50,
+      70,
+      40,
+      30,
+      0
+     ]
+    }
+   ],
+   "order": [
+    "GT",
+    "CMP",
+    "PIT",
+    "SFX",
+    "SYN",
+    "DRV",
+    "AMP",
+    "CAB",
+    "EQ",
+    "MOD",
+    "DLY",
+    "REV"
+   ]
+  },
+  {
+   "name": "RAT LOW B",
+   "v": 61,
+   "blocks": [
+    {
+     "block": "GT",
+     "on": false,
+     "type": "NOISE GATE",
+     "params": [
+      15,
+      50,
+      54,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "CMP",
+     "on": false,
+     "type": "STUDIO",
+     "params": [
+      30,
+      50,
+      50,
+      50,
+      0
+     ]
+    },
+    {
+     "block": "PIT",
+     "on": false,
+     "type": "OCTAVER",
+     "params": [
+      70,
+      50,
+      0,
+      0,
+      40
+     ]
+    },
+    {
+     "block": "SFX",
+     "on": false,
+     "type": "ENVELOPE WAH",
+     "params": [
+      60,
+      60,
+      60,
+      40,
+      0
+     ]
+    },
+    {
+     "block": "DRV",
+     "on": true,
+     "type": "RUSSIAN RAT",
+     "params": [
+      72,
+      70,
+      17,
+      55,
+      50
+     ]
+    },
+    {
+     "block": "AMP",
+     "on": false,
+     "type": "NAM",
+     "params": [
+      1,
+      50,
+      50,
+      50,
+      55
+     ]
+    },
+    {
+     "block": "CAB",
+     "on": false,
+     "type": "1x12 US OPEN",
+     "params": [
+      50,
+      50,
+      50,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "EQ",
+     "on": false,
+     "type": "5 BAND",
+     "params": [
+      50,
+      50,
+      50,
+      50,
+      50
+     ]
+    },
+    {
+     "block": "MOD",
+     "on": false,
+     "type": "CE CHORUS",
+     "params": [
+      30,
+      40,
+      40,
+      30,
+      50
+     ]
+    },
+    {
+     "block": "DLY",
+     "on": false,
+     "type": "DIGITAL",
+     "params": [
+      28,
+      30,
+      25,
+      50,
+      30
+     ]
+    },
+    {
+     "block": "REV",
+     "on": false,
+     "type": "PLATE",
+     "params": [
+      40,
+      50,
+      22,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "SYN",
+     "on": false,
+     "type": "ORGAN",
+     "params": [
+      50,
+      70,
+      40,
+      30,
+      0
+     ]
+    }
+   ],
+   "order": [
+    "GT",
+    "CMP",
+    "PIT",
+    "SFX",
+    "SYN",
+    "DRV",
+    "AMP",
+    "CAB",
+    "EQ",
+    "MOD",
+    "DLY",
+    "REV"
+   ]
+  },
+  {
+   "name": "TUBE EDGE",
+   "v": 61,
+   "blocks": [
+    {
+     "block": "GT",
+     "on": false,
+     "type": "NOISE GATE",
+     "params": [
+      15,
+      50,
+      54,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "CMP",
+     "on": false,
+     "type": "STUDIO",
+     "params": [
+      30,
+      50,
+      50,
+      50,
+      0
+     ]
+    },
+    {
+     "block": "PIT",
+     "on": false,
+     "type": "OCTAVER",
+     "params": [
+      70,
+      50,
+      0,
+      0,
+      40
+     ]
+    },
+    {
+     "block": "SFX",
+     "on": false,
+     "type": "ENVELOPE WAH",
+     "params": [
+      60,
+      60,
+      60,
+      40,
+      0
+     ]
+    },
+    {
+     "block": "DRV",
+     "on": true,
+     "type": "TUBE DRIVER",
+     "params": [
+      28,
+      44,
+      34,
+      100,
+      50
+     ]
+    },
+    {
+     "block": "AMP",
+     "on": false,
+     "type": "NAM",
+     "params": [
+      1,
+      50,
+      50,
+      50,
+      55
+     ]
+    },
+    {
+     "block": "CAB",
+     "on": false,
+     "type": "1x12 US OPEN",
+     "params": [
+      50,
+      50,
+      50,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "EQ",
+     "on": false,
+     "type": "5 BAND",
+     "params": [
+      50,
+      50,
+      50,
+      50,
+      50
+     ]
+    },
+    {
+     "block": "MOD",
+     "on": false,
+     "type": "CE CHORUS",
+     "params": [
+      30,
+      40,
+      40,
+      30,
+      50
+     ]
+    },
+    {
+     "block": "DLY",
+     "on": false,
+     "type": "DIGITAL",
+     "params": [
+      28,
+      30,
+      25,
+      50,
+      30
+     ]
+    },
+    {
+     "block": "REV",
+     "on": false,
+     "type": "PLATE",
+     "params": [
+      40,
+      50,
+      22,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "SYN",
+     "on": false,
+     "type": "ORGAN",
+     "params": [
+      50,
+      70,
+      40,
+      30,
+      0
+     ]
+    }
+   ],
+   "order": [
+    "GT",
+    "CMP",
+    "PIT",
+    "SFX",
+    "SYN",
+    "DRV",
+    "AMP",
+    "CAB",
+    "EQ",
+    "MOD",
+    "DLY",
+    "REV"
+   ]
+  },
+  {
+   "name": "TUBE BASS",
+   "v": 61,
+   "blocks": [
+    {
+     "block": "GT",
+     "on": false,
+     "type": "NOISE GATE",
+     "params": [
+      15,
+      50,
+      54,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "CMP",
+     "on": false,
+     "type": "STUDIO",
+     "params": [
+      30,
+      50,
+      50,
+      50,
+      0
+     ]
+    },
+    {
+     "block": "PIT",
+     "on": false,
+     "type": "OCTAVER",
+     "params": [
+      70,
+      50,
+      0,
+      0,
+      40
+     ]
+    },
+    {
+     "block": "SFX",
+     "on": false,
+     "type": "ENVELOPE WAH",
+     "params": [
+      60,
+      60,
+      60,
+      40,
+      0
+     ]
+    },
+    {
+     "block": "DRV",
+     "on": true,
+     "type": "TUBE DRIVER",
+     "params": [
+      60,
+      30,
+      35,
+      42,
+      50
+     ]
+    },
+    {
+     "block": "AMP",
+     "on": false,
+     "type": "NAM",
+     "params": [
+      1,
+      50,
+      50,
+      50,
+      55
+     ]
+    },
+    {
+     "block": "CAB",
+     "on": false,
+     "type": "1x12 US OPEN",
+     "params": [
+      50,
+      50,
+      50,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "EQ",
+     "on": false,
+     "type": "5 BAND",
+     "params": [
+      50,
+      50,
+      50,
+      50,
+      50
+     ]
+    },
+    {
+     "block": "MOD",
+     "on": false,
+     "type": "CE CHORUS",
+     "params": [
+      30,
+      40,
+      40,
+      30,
+      50
+     ]
+    },
+    {
+     "block": "DLY",
+     "on": false,
+     "type": "DIGITAL",
+     "params": [
+      28,
+      30,
+      25,
+      50,
+      30
+     ]
+    },
+    {
+     "block": "REV",
+     "on": false,
+     "type": "PLATE",
+     "params": [
+      40,
+      50,
+      22,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "SYN",
+     "on": false,
+     "type": "ORGAN",
+     "params": [
+      50,
+      70,
+      40,
+      30,
+      0
+     ]
+    }
+   ],
+   "order": [
+    "GT",
+    "CMP",
+    "PIT",
+    "SFX",
+    "SYN",
+    "DRV",
+    "AMP",
+    "CAB",
+    "EQ",
+    "MOD",
+    "DLY",
+    "REV"
+   ]
+  },
+  {
+   "name": "MIST SWEEP",
+   "v": 61,
+   "blocks": [
+    {
+     "block": "GT",
+     "on": false,
+     "type": "NOISE GATE",
+     "params": [
+      15,
+      50,
+      54,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "CMP",
+     "on": false,
+     "type": "STUDIO",
+     "params": [
+      30,
+      50,
+      50,
+      50,
+      0
+     ]
+    },
+    {
+     "block": "PIT",
+     "on": false,
+     "type": "OCTAVER",
+     "params": [
+      70,
+      50,
+      0,
+      0,
+      40
+     ]
+    },
+    {
+     "block": "SFX",
+     "on": false,
+     "type": "ENVELOPE WAH",
+     "params": [
+      60,
+      60,
+      60,
+      40,
+      0
+     ]
+    },
+    {
+     "block": "DRV",
+     "on": false,
+     "type": "TS9",
+     "params": [
+      30,
+      50,
+      60,
+      50,
+      67
+     ]
+    },
+    {
+     "block": "AMP",
+     "on": false,
+     "type": "NAM",
+     "params": [
+      1,
+      50,
+      50,
+      50,
+      55
+     ]
+    },
+    {
+     "block": "CAB",
+     "on": false,
+     "type": "1x12 US OPEN",
+     "params": [
+      50,
+      50,
+      50,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "EQ",
+     "on": false,
+     "type": "5 BAND",
+     "params": [
+      50,
+      50,
+      50,
+      50,
+      50
+     ]
+    },
+    {
+     "block": "MOD",
+     "on": true,
+     "type": "MISTRESS",
+     "params": [
+      12,
+      92,
+      60,
+      0,
+      100
+     ]
+    },
+    {
+     "block": "DLY",
+     "on": false,
+     "type": "DIGITAL",
+     "params": [
+      28,
+      30,
+      25,
+      50,
+      30
+     ]
+    },
+    {
+     "block": "REV",
+     "on": false,
+     "type": "PLATE",
+     "params": [
+      40,
+      50,
+      22,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "SYN",
+     "on": false,
+     "type": "ORGAN",
+     "params": [
+      50,
+      70,
+      40,
+      30,
+      0
+     ]
+    }
+   ],
+   "order": [
+    "GT",
+    "CMP",
+    "PIT",
+    "SFX",
+    "SYN",
+    "DRV",
+    "AMP",
+    "CAB",
+    "EQ",
+    "MOD",
+    "DLY",
+    "REV"
+   ]
+  },
+  {
+   "name": "MIST MATRIX",
+   "v": 61,
+   "blocks": [
+    {
+     "block": "GT",
+     "on": false,
+     "type": "NOISE GATE",
+     "params": [
+      15,
+      50,
+      54,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "CMP",
+     "on": false,
+     "type": "STUDIO",
+     "params": [
+      30,
+      50,
+      50,
+      50,
+      0
+     ]
+    },
+    {
+     "block": "PIT",
+     "on": false,
+     "type": "OCTAVER",
+     "params": [
+      70,
+      50,
+      0,
+      0,
+      40
+     ]
+    },
+    {
+     "block": "SFX",
+     "on": false,
+     "type": "ENVELOPE WAH",
+     "params": [
+      60,
+      60,
+      60,
+      40,
+      0
+     ]
+    },
+    {
+     "block": "DRV",
+     "on": false,
+     "type": "TS9",
+     "params": [
+      30,
+      50,
+      60,
+      50,
+      67
+     ]
+    },
+    {
+     "block": "AMP",
+     "on": false,
+     "type": "NAM",
+     "params": [
+      1,
+      50,
+      50,
+      50,
+      55
+     ]
+    },
+    {
+     "block": "CAB",
+     "on": false,
+     "type": "1x12 US OPEN",
+     "params": [
+      50,
+      50,
+      50,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "EQ",
+     "on": false,
+     "type": "5 BAND",
+     "params": [
+      50,
+      50,
+      50,
+      50,
+      50
+     ]
+    },
+    {
+     "block": "MOD",
+     "on": true,
+     "type": "MISTRESS",
+     "params": [
+      12,
+      36,
+      80,
+      100,
+      49
+     ]
+    },
+    {
+     "block": "DLY",
+     "on": false,
+     "type": "DIGITAL",
+     "params": [
+      28,
+      30,
+      25,
+      50,
+      30
+     ]
+    },
+    {
+     "block": "REV",
+     "on": false,
+     "type": "PLATE",
+     "params": [
+      40,
+      50,
+      22,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "SYN",
+     "on": false,
+     "type": "ORGAN",
+     "params": [
+      50,
+      70,
+      40,
+      30,
+      0
+     ]
+    }
+   ],
+   "order": [
+    "GT",
+    "CMP",
+    "PIT",
+    "SFX",
+    "SYN",
+    "DRV",
+    "AMP",
+    "CAB",
+    "EQ",
+    "MOD",
+    "DLY",
+    "REV"
+   ]
+  }
+ ]
+}

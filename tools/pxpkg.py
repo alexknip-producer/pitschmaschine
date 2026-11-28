@@ -216,10 +216,12 @@ def with_product(app, product):
     return bytes(a)
 
 
-def build(app, ota, outdir, version, sdk, flat=None):
+def build(app, ota, outdir, version, sdk, flat=None, label=None):
     outdir.mkdir(parents=True, exist_ok=True)
     files = sdk_files(sdk, flat)
     man = {"version": version, "packages": []}
+    if label:
+        man["label"] = label
     for model in MODELS:
         product = f"{model}_{900 + version}"
         pkg = ufw(flash_image(with_product(app, product), files), ota, product)
@@ -238,12 +240,13 @@ def main():
     ap.add_argument("ota", type=Path)
     ap.add_argument("outdir", type=Path)
     ap.add_argument("--version", type=int, required=True, help="OpenPocket version number (24 -> PocketX_924)")
+    ap.add_argument("--label", help="display version for the installer")
     ap.add_argument("--sdk", help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     ap.add_argument("--sdk-files", help="directory holding uboot.boot, cfg_tool.bin, eq_cfg_hw.bin")
     a = ap.parse_args()
     if not 1 <= a.version <= 99:
         raise SystemExit("pxpkg: --version 1..99")
-    build(a.app.read_bytes(), a.ota.read_bytes(), a.outdir, a.version, a.sdk, a.sdk_files)
+    build(a.app.read_bytes(), a.ota.read_bytes(), a.outdir, a.version, a.sdk, a.sdk_files, a.label)
 
 
 if __name__ == "__main__":

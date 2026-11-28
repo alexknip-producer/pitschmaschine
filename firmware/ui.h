@@ -291,6 +291,7 @@ static void ui_src(char *t, uint32_t s)                /* a learned control's na
 static int ui_row_nums(uint32_t item, uint32_t *dsw, uint32_t *dval)   /* a row's numbers: 1 a setting, 0 ON, -1 none (MODEL) */
 {
     if (item == 1u) { *dsw = PXM_CC_TOGGLE0 + ui_blk; *dval = PXM_CC_ON0 + ui_blk; return 0; }
+    if (ui_blk == PX_B_MOD && item == 7u) { *dsw = *dval = px_cc_param(PX_B_DRIVE,4); return 1; }
     if ((ui_blk == PX_B_PITCH || ui_blk == PX_B_SYN) && item >= 2u + PX_NPAR) return -2;
     if (item >= 2u && ui_gt_row((int)item - 2) >= 0) return -2;   /* (test build 53: GTR TONE, PICKUP, INPUT: none) */
     if (item >= 2u) { *dsw = *dval = px_cc_param(ui_blk, item - 2u); return 1; }
@@ -322,6 +323,7 @@ static struct {
     uint8_t hi, chi, dual;                             /* (test build 51: the toe's, for after step 5; the choice there) */
     uint32_t blk, item, slot, dsw, dval, shown;
 } lg;
+static __attribute__((noinline)) uint8_t *lg_value(void) { return px_param_slot(&PRESET,lg.blk,lg.k); }
 static int lg_two(void) { return lg.knob && !lg.sw && px_midi_pl_dual_ok(lg.dval); }   /* (test build 51: a step 5) */
 static void lg_val(char *b, uint32_t v)                /* a setting's value as its page shows it */
 {
@@ -334,7 +336,7 @@ static void lg_open(int knob, uint32_t dsw, uint32_t dval)
     memset(&lg, 0, sizeof lg);
     lg.knob = (uint8_t)knob; lg.sw = (uint8_t)!knob;   /* (on a setting a pedal, on ON a switch, to begin with) */
     lg.blk = ui_blk; lg.item = ui_item; lg.slot = cur_preset; lg.dsw = dsw; lg.dval = dval;
-    if (knob) { lg.k = (uint8_t)(ui_item - 2u); lg.orig = PRESET.p[ui_blk][lg.k]; }
+    if (knob) { lg.k = (uint8_t)(ui_item - 2u); lg.orig = *lg_value(); }
     lg.dual = (uint8_t)(knob && px_midi_dual_engine(&PRESET, ui_blk, lg.k));   /* (51: a wah's or whammy's: VOLUME) */
     lg.shown = ~0u; lg.pos = 0xFFu;
     ui_mode = M_GUIDE;
@@ -350,7 +352,7 @@ static void lg_open(int knob, uint32_t dsw, uint32_t dval)
 static void lg_close(int note)                         /* back to the block page, the setting's own value back */
 {
     px_learn_cancel(); mid_learn.hold = 0xFFu; mid_learn.keep = 0; mid_learn.pedal = 0;
-    if (lg.knob && cur_preset == lg.slot) PRESET.p[lg.blk][lg.k] = lg.orig;
+    if (lg.knob && cur_preset == lg.slot) *lg_value() = lg.orig;
     ui_mode = lg.scene ? M_CHAIN : M_BLOCK; ui_blk = lg.blk; ui_item = lg.item;   /* (a scene's: back to PLAY) */
     if ((int)ui_item >= ui_nitems()) ui_item = 0;      /* (another preset meanwhile: its own rows) */
     ul.note = (uint8_t)note; ul.note_t = ul.now; ul.cc = lg.src;
@@ -385,8 +387,8 @@ static void lg_knob(int dd, int fast)
     if (lg.step == LG_TYPE) lg.sw ^= 1u;
     else if (lg.step == LG_DUAL) lg.dual ^= 1u;        /* (test build 51) */
     else if (lg.step >= LG_LO) {
-        const int v = PRESET.p[lg.blk][lg.k] + dd * (fast ? 5 : 1);
-        PRESET.p[lg.blk][lg.k] = (uint8_t)(v < 0 ? 0 : v > 100 ? 100 : v);
+        const int v = *lg_value() + dd * (fast ? 5 : 1);
+        *lg_value() = (uint8_t)(v < 0 ? 0 : v > 100 ? 100 : v);
     }
 }
 static void lg_tick(uint32_t now)
@@ -407,7 +409,7 @@ static void lg_tick(uint32_t now)
 static UI_SMALL void lg_draw(void)
 {
     const int two = lg_two();
-    const uint32_t v = lg.knob ? PRESET.p[lg.blk][lg.k] : 0u, n = lg.knob ? (two ? 5u : 4u) : 2u;
+    const uint32_t v = lg.knob ? *lg_value() : 0u, n = lg.knob ? (two ? 5u : 4u) : 2u;
     const uint32_t key = lg.step | (uint32_t)lg.sw << 3 | v << 4 | (uint32_t)lg.src << 11 | (uint32_t)mid_learn.got << 18 |
                          (uint32_t)lg.lo << 19 | (uint32_t)lg.dual << 26 | (uint32_t)two << 27;
     char t[24];
@@ -1342,6 +1344,7 @@ static void ui_knob(int dd, int fast)
                 else if (k < PX_NPAR && k != 1) v = px_harm_step(k,*px_param_slot(&PRESET,ui_blk,k),dd);
             }
 #if PX_OWN_FX
+            if (ui_blk==PX_B_MOD && t==PX_MOD_MISTRESS && k==3) v=dd>0 ? 100 : 0;
             if (ui_blk == PX_B_SYN && t == PX_SYN_MIDI) {
                 const uint8_t count[] = {51,49,2,2,4,16};
                 int steps = count[k], old = *px_param_slot(&PRESET, ui_blk, k);
@@ -1893,6 +1896,7 @@ static void lt_target(char *t, uint32_t dst)           /* what one of the pedal'
     px_cc_t c;
     px_cc_build();
     c = px_cc_tab[dst & 127u];
+    if (dst==px_cc_param(PX_B_DRIVE,4) && PRESET.type[PX_B_MOD]==PX_MOD_MISTRESS) { b_str(t,"MOD VOLUME"); return; }
     switch (c.kind) {
     case PXM_TOGGLE: b_str(t, px_block_label(c.blk)); b_str(t, " ON/OFF"); return;
     case PXM_ON: b_str(t, px_block_label(c.blk)); b_str(t, " ON (PEDAL)"); return;
@@ -2320,12 +2324,12 @@ static void lg_action(int a)                           /* (ui_action on this pag
     if (a != UB_PUSH && a != UA_SAVE) return;          /* (PUSH held a little long: PUSH all the same) */
     if (lg.step == LG_TYPE) { lg_arm(); lg.step = LG_LISTEN; }
     else if (lg.step == LG_LO) {
-        lg.lo = PRESET.p[lg.blk][lg.k]; lg.clo = mid_learn.last;
-        PRESET.p[lg.blk][lg.k] = lg.orig;              /* (the toe from the preset's own value: PUSH alone keeps it) */
+        lg.lo = *lg_value(); lg.clo = mid_learn.last;
+        *lg_value() = lg.orig;              /* (the toe from the preset's own value: PUSH alone keeps it) */
         lg.step = LG_HI;
     } else if (lg.step == LG_HI) {
-        if (lg_two()) { lg.hi = PRESET.p[lg.blk][lg.k]; lg.chi = mid_learn.last; lg.step = LG_DUAL; }   /* (51: step 5) */
-        else lg_finish(PRESET.p[lg.blk][lg.k], mid_learn.last);
+        if (lg_two()) { lg.hi = *lg_value(); lg.chi = mid_learn.last; lg.step = LG_DUAL; }   /* (51: step 5) */
+        else lg_finish(*lg_value(), mid_learn.last);
     } else if (lg.step == LG_DUAL) lg_finish(lg.hi, lg.chi);
 }
 #endif

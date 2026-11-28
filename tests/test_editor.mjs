@@ -147,6 +147,23 @@ ok(cat.blocks[11].types[bass].params[5].name === "OCT 0", "Bass Synth exposes OC
 await ed.setType(11, bass);
 ok(await ed.setParam(11, 5, 73) === 73 && (await ed.state()).preset.p[1][4] === 73, "OCT 0 level round-trips");
 if (FX) {
+  for (const [b,name,labels] of [[4,"RUSSIAN RAT","SUSTAIN,FILTER,LEVEL,MIX"],[4,"TUBE DRIVER","DRIVE,TONE,LEVEL,MIX"],[8,"MISTRESS","RATE,RANGE,COLOR,MATRIX,MIX,VOLUME"]]) {
+    const id=cat.blocks[b].types.findIndex(t=>t.name===name);
+    ok(id>=0 && cat.blocks[b].types[id].params.map(p=>p.name).join()===labels, name+" catalogue");
+    await ed.setType(b,id);
+    const state=(await ed.state()).preset;
+    ok(b===4 ? state.p[b][3]===100 : state.p[b][4]===100 && state.p[4][4]===67, name+" defaults");
+  }
+  await ed.setParam(8,5,99);
+  const both=(await ed.state()).preset;
+  const demos=JSON.parse(readFileSync(join(ROOT,"docs","analog-presets.json"),"utf8")).presets;
+  for (const demo of demos) {
+    const imported=presetFromJSON(demo,cat,st.preset);
+    ok(!imported.warn.length && imported.preset.on.filter(Boolean).length===1, demo.name+" imports as a single effect demo");
+  }
+  const disk=presetToJSON(both,cat);
+  const restored=presetFromJSON(disk,cat,st.preset);
+  ok(restored.preset.p[4][4]===99 && restored.preset.type[4]===6 && restored.preset.type[8]===11, "parallel drive and Mistress volume survive file round-trip");
   const t = cat.blocks[11].types.length - 1;
   const midi = cat.blocks[11].types[t];
   ok(midi.name === "MIDI OUT" && midi.params.map(p => p.name).join() === "GATE,TRANSPOSE,VELOCITY,TRACKING,BEND,CHANNEL", "MIDI OUT appended with six parameters");
@@ -660,6 +677,10 @@ if (FX) {
     ok(no.rc === 1, "PL: no controller on GT's GTR TONE + PICKUP (refused)");
     sc = await ed.scenes();                     // (what SAVE below is compared with)
   }
+  await ed.setType(4,6);
+  await ed.setParam(4,3,42);
+  await ed.setType(8,11);
+  await ed.setParam(8,5,88);
   const midiValues = [22, 60, 93, 92, 82, 99];
   await ed.setType(11,cat.blocks[11].types.findIndex(t => t.name === "MIDI OUT"));
   for (let i=0;i<midiValues.length;i++) await ed.setParam(11,i,midiValues[i]);
@@ -684,6 +705,7 @@ if (FX) {
   ok(m.more.volAt === 1, "power cycle: VOL PEDAL still BEFORE DLY (test build 51)");
   ok((await ed.state()).slot === other, "power cycle: the pedal starts on the slot saved last");
   const restoredMidi = (await ed.state()).preset;
+  ok(restoredMidi.type[4]===6 && restoredMidi.type[8]===11 && restoredMidi.p[4][3]===42 && restoredMidi.p[4][4]===88,"power cycle restores DRIVE MIX and MISTRESS VOLUME independently");
   ok([...restoredMidi.p[11], restoredMidi.p[1][4]].join() === midiValues.join(), "power cycle restores six MIDI OUT values");
   pl = await ed.presetMap(other);
   sc = await ed.scenes();

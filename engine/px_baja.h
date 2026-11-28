@@ -200,6 +200,11 @@ static __attribute__((noinline)) float tube_sample(px_engine *e, float x)
 {
     /* Cascade matching high-pass zeros to the three poles nearest +1.
      * Transposed form avoids subtraction of large internal DC levels. */
+    const float *target=tube_input[e->cur.p[PX_B_DRIVE][0]];
+    if (e->tube_p[5]!=target[5]) {
+        for (int i=0;i<6;i++) e->tube_p[i]+=0.007f*(target[i]-e->tube_p[i]);
+        if (px_abs(target[5]-e->tube_p[5])<0.0001f) memcpy(e->tube_p,target,sizeof e->tube_p);
+    }
     for (int i=0;i<5;i++) {
         float y=x+e->tube_z[i];
         e->tube_z[i]=(i<2 ? x : -x)+e->tube_p[i]*y;
