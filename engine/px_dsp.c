@@ -598,10 +598,17 @@ static const char *const PN_RD[] = {"RATE", "DEPTH"};
 static const char *const PN_BTR[] = {"RATE", "DEPTH", "SHAPE"};
 static const char *const PN_HTR[] = {"RATE", "DEPTH", "TONE"};
 static const char *const PN_ROT[] = {"SPEED", "DEPTH", "BALANCE"};
+#if PX_OWN_FX
+static const char *const PN_MIST[]={"RATE","RANGE","COLOR","MATRIX","MIX","VOLUME"};
+#endif
 static const tdef T_MOD[PX_MOD_COUNT] = {
     {"CE CHORUS", 3, PN_RDM}, {"DIMENSION", 2, PN_DIM}, {"FLANGER", 5, PN_FLG}, {"PHASE 90", 2, PN_P90},
     {"SMALL STONE", 3, PN_STN}, {"UNI-VIBE", 3, PN_UVB}, {"OPTO TREMOLO", 2, PN_RD}, {"BIAS TREMOLO", 3, PN_BTR},
-    {"HARMONIC TREM", 3, PN_HTR}, {"ROTARY", 3, PN_ROT}, {"VIBRATO", 2, PN_RD}};
+    {"HARMONIC TREM", 3, PN_HTR}, {"ROTARY", 3, PN_ROT}, {"VIBRATO", 2, PN_RD},
+#if PX_OWN_FX
+    {"MISTRESS",6,PN_MIST},
+#endif
+};
 
 /* =============================================================== delay ===== */
 static const char *const PN_DT[] = {"TIME", "FDBK", "MIX", "TONE"};
@@ -1030,6 +1037,11 @@ void px_preset_set_type(px_preset_t *p, int blk, uint8_t type)
     }
 #endif
 #if PX_OWN_FX
+    if (blk == PX_B_MOD && type == PX_MOD_MISTRESS && type != p->type[blk]) {
+        const uint8_t defaults[] = {10,92,60,0,100};
+        memcpy(p->p[blk],defaults,5);
+        *px_param_slot(p,blk,5)=67;
+    }
     if (blk == PX_B_DRIVE && type == PX_DRV_RUSSIAN && type != p->type[blk]) p->p[blk][3] = 100;
 #endif
     p->type[blk] = type;
@@ -2138,6 +2150,16 @@ static void rc_mod(px_engine *e)
     float r = f01(q[0]);
     e->mod_fb = 0.0f; e->mod_mix = 1.0f;
     switch (t) {
+#if PX_OWN_FX
+    case PX_MOD_MISTRESS:
+        e->mod_inc = 0.067f*powf(8.0f/0.067f,r)/sr;
+        e->mod_depth = f01(q[1]);
+        e->mod_fb = 0.5f*f01(q[2]);
+        e->mod_mix = f01(q[4]);
+        bq_highpass(&e->mistress_hp,sr,300,0.7071068f);
+        bq_lowpass(&e->mod_lp,sr,6000,0.7071068f);
+        break;
+#endif
     case PX_MOD_CHORUS:                                /* bucket-brigade chorus: triangle LFO, dark wet path */
         e->mod_inc = (0.1f + r * r * 6.0f) / sr;
         e->mod_base = 0.006f * sr; e->mod_sweep = (0.0005f + 0.0055f * f01(q[1])) * sr;
@@ -2832,6 +2854,14 @@ void px_engine_set(px_engine *e, const px_preset_t *p)
     e->rat_filter = e->rat_mid = e->rat_input = 0;
     e->parallel_mix = f01(p->p[PX_B_DRIVE][3]);
 #endif
+#if PX_OWN_FX
+    if (p->type[PX_B_MOD]==PX_MOD_MISTRESS || was.type[PX_B_MOD]==PX_MOD_MISTRESS) {
+        memset(e->mod_buf,0,sizeof e->mod_buf);
+        bq_reset(&e->mod_lp); bq_reset(&e->mistress_hp);
+        e->mod_w=0; e->mod_ph=0; e->mistress_pos=0;
+        e->mistress_volume=e->mistress_target=db2lin((int)((p->p[PX_B_DRIVE][4]*18+50)/100)-12);
+    }
+#endif
     px_recalc(e);
     e->run = e->cur;                                   /* v38: nothing gliding, nothing fading */
     wl_clear(e);                                       /* v39: the lanes start empty (the output fades in) */
@@ -2929,6 +2959,10 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
     if (e->harm.tracking && p->on[PX_B_PITCH] && !old.on[PX_B_PITCH]) harm_reset(e);
     if (p->type[PX_B_SYN] == PX_SYN_BASS) e->syn_pw0 = f01(p->p[PX_B_COMP][PX_OCT0_SLOT]);
     if (p->type[PX_B_PITCH] == PX_PIT_HARMONY && old.p[PX_B_CAB][4] != p->p[PX_B_CAB][4]) rc_pitch(e);
+#if PX_OWN_FX
+    if (p->type[PX_B_MOD]==PX_MOD_MISTRESS && old.p[PX_B_DRIVE][4]!=p->p[PX_B_DRIVE][4])
+        e->mistress_target=db2lin((int)((p->p[PX_B_DRIVE][4]*18+50)/100)-12);
+#endif
     px_may_load = 0;                                   /* (nothing read from the flash here: see px_engine_change) */
     if (px_order_valid(p->order)) for (int i = 0; i < PX_NBLK; i++) e->ord[i] = p->order[i];
     for (int b = 0; b < PX_NBLK; b++) {
@@ -3209,6 +3243,29 @@ static __attribute__((noinline)) void russian_block(px_engine *e, float *x, int 
     for (int i=0;i<n;i++) {
         e->rat_filter += e->drv_dck*(px_os_p[i]-e->rat_filter);
         x[i]=parallel_drive(e,x[i],e->rat_filter*e->drv_level);
+    }
+}
+#endif
+#if PX_OWN_FX
+/* Eclectic Mistress (Dataforte, GPL-2.0-or-later), Electric Mistress V2.
+ * The feedback tap is integer; the audible feedforward tap is fractional. */
+static __attribute__((noinline)) void mistress_block(px_engine *e,float *x,int n)
+{
+    const int matrix=e->cur.p[PX_B_MOD][3]>=50;
+    for (int i=0;i<n;i++) {
+        if (!matrix) e->mod_ph=wrap1(e->mod_ph+e->mod_inc);
+        float tri=1-px_abs(2*e->mod_ph-1);
+        float pos=matrix ? e->mod_depth : tri*(0.05f+0.95f*e->mod_depth);
+        e->mistress_pos+=0.015f*(pos-e->mistress_pos);
+        float delay=e->sr*(0.0012f+0.0095f*e->mistress_pos);
+        int k=(int)delay, w=e->mod_w;
+        float comb=bq_run(&e->mistress_hp,x[i])+e->mod_fb*e->mod_buf[(w-(int)(delay+0.5f))&511];
+        e->mod_buf[w]=comb;
+        float a=e->mod_buf[(w-k)&511], b=e->mod_buf[(w-k-1)&511];
+        float wet=0.5f*bq_run(&e->mod_lp,comb+a+(delay-k)*(b-a));
+        e->mod_w=(w+1)&511;
+        e->mistress_volume+=0.002f*(e->mistress_target-e->mistress_volume);
+        x[i]=(x[i]+e->mod_mix*(wet-x[i]))*e->mistress_volume;
     }
 }
 #endif
@@ -5483,6 +5540,12 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             } else for (int k = 0; k < n; k++) xb[k] *= strim;
             goto faded;
         }
+#if PX_OWN_FX
+        if (sblk==PX_B_MOD && mod_t==PX_MOD_MISTRESS) {
+            mistress_block(e,xb,n);
+            goto faded;
+        }
+#endif
         if (sblk == PX_B_DRIVE) {                        /* drive (+ the fitted amp's preamp when it comes right after:
                                                             pair), oversampled, stage by stage over the block. Set A, or B
                                                             when the amp oversamples on its own; set C at x2 before NAM */

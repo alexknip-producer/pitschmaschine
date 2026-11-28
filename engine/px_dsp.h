@@ -87,7 +87,11 @@ enum { PX_SYN_ORGAN, PX_SYN_CHURCH, PX_SYN_STRINGS, PX_SYN_CHOIR, PX_SYN_MONO, P
 #endif
 enum { PX_EQ_5BAND, PX_EQ_GEQ, PX_EQ_PARAM, PX_EQ_COUNT };
 enum { PX_MOD_CHORUS, PX_MOD_DIMENSION, PX_MOD_FLANGER, PX_MOD_PHASE90, PX_MOD_STONE, PX_MOD_UNIVIBE,
-       PX_MOD_OPTOTREM, PX_MOD_BIASTREM, PX_MOD_HARMTREM, PX_MOD_ROTARY, PX_MOD_VIBRATO, PX_MOD_COUNT };
+       PX_MOD_OPTOTREM, PX_MOD_BIASTREM, PX_MOD_HARMTREM, PX_MOD_ROTARY, PX_MOD_VIBRATO,
+#if PX_OWN_FX
+       PX_MOD_MISTRESS,
+#endif
+       PX_MOD_COUNT };
 enum { PX_DLY_DIGITAL, PX_DLY_ANALOG, PX_DLY_MEMORY, PX_DLY_TAPE, PX_DLY_SPACE, PX_DLY_REVERSE, PX_DLY_LOFI,
        PX_DLY_DUAL, PX_DLY_COUNT };
 enum { PX_REV_ROOM, PX_REV_HALL, PX_REV_CATHEDRAL, PX_REV_PLATE, PX_REV_SPRING, PX_REV_SHIMMER, PX_REV_GATED,
@@ -110,6 +114,9 @@ static inline uint8_t *px_param_slot(px_preset_t *p, int b, int k)
 {
     if (b == PX_B_PITCH && k == PX_HARM_GLIDE) return &p->p[PX_B_CAB][PX_GLIDE_SLOT];
     if (b == PX_B_PITCH && k == PX_HARM_TRACKING) return &p->p[PX_B_CAB][PX_TRACKING_SLOT];
+#if PX_OWN_FX
+    if (b == PX_B_MOD && k == 5) return &p->p[PX_B_DRIVE][4];
+#endif
     if (b == PX_B_SYN && k == PX_BASS_OCT0) return &p->p[PX_B_COMP][PX_OCT0_SLOT];
     return &p->p[b][k];
 }
@@ -319,6 +326,10 @@ typedef struct {
     /* modulation */
     float mod_buf[2048]; int mod_w;
     float mod_ph, mod_inc, mod_depth, mod_mix, mod_fb, mod_base, mod_sweep, mod_shape;
+#if PX_OWN_FX
+    px_bq mistress_hp;
+    float mistress_volume, mistress_target, mistress_pos;
+#endif
     px_bq mod_lp;
     float ph_z[4], ph_fb, ph_lo, ph_hi, uv_k[4], uv_lamp, uv_up, uv_dn, trem_g, trem_att, trem_rel;
     float rot_h, rot_d, rot_hs, rot_ds, rot_ht, rot_dt, rot_hk, rot_dk, rot_bal;
