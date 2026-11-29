@@ -1,0 +1,14 @@
+{
+  "version": 64,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_964",
+      "file": "BlackBox_964.fwsc",
+      "size": 676083,
+      "sha256": "48ba23679abeb5127e5f56aa035c173a75e54d5ffb749a0582ef5c6434d9f7bc"
+    }
+  ],
+  "label": "v54.3 LL",
+  "notes": "LOW-LATENCY.md"
+}
