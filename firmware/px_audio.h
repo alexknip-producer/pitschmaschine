@@ -75,6 +75,12 @@ int gpio_set_pull_down(uint32_t g, int on)   { jl_rmw(g, 0x14, on); return 0; }
 /* ===================== engine + interrupt-time processing ===================== */
 #define A_FR     OP_AUDIO_FRAMES                                  /* frames per I2S block */
 #define A_BUDGET (A_FR * 1000000u / 44100u * FM1_TICKS_PER_US)   /* ticks available per block (~2.9 ms) */
+#ifndef OP_LATENCY_DIAG
+#define OP_LATENCY_DIAG 0
+#endif
+#if OP_LATENCY_DIAG
+#include "px_latency.h"
+#endif
 #define G_AMP_EN 9u                                    /* PA9: SGM8905 amp enable */
 
 static px_engine g_eng __attribute__((section(".pool"), aligned(8)));   /* ~250 KB: "POOL" RAM region */
@@ -428,6 +434,9 @@ static void dsp_out(void)                              /* a_out -> a_res: safety
     a_res_sp = (uint8_t)(sp ? a_mode : 0u);            /* (test build 43: which split, for USB SEND, px_uaudio.h) */
 #endif
     if (clip) a_clip++;
+#if OP_LATENCY_DIAG
+    lat.ready_at = fm1_ticks();
+#endif
 }
 static void dsp_load(uint32_t t0, uint32_t lim)        /* the block's load, the safety bypass (over lim % 8 blocks running) */
 {
@@ -472,7 +481,17 @@ static void a_c1_off(void)                             /* one core from now on: 
     px_wet_mode(&g_eng, 0, 0);
     if (g_eng.nam_lp) { px_nam_lp(&g_eng, 0); a_nan = 1; }   /* (a block CPU1 left half done: the engine is reset) */
 }
-static void dsp_job(uint32_t arg) { (void)arg; dsp_block(); }
+static void dsp_job(uint32_t arg)
+{
+    (void)arg;
+#if OP_LATENCY_DIAG
+    const uint32_t start = fm1_ticks();
+#endif
+    dsp_block();
+#if OP_LATENCY_DIAG
+    lat.worker_ticks += fm1_ticks() - start;
+#endif
+}
 #endif
 #if DSP_CPU1
 /* the NAM network's helper core (CPU1), for its two-core modes: the job functions (px_nam_helper) */
@@ -514,9 +533,15 @@ static volatile uint32_t a_tpost;                      /* (CPU1) when POST was d
 static int32_t a_late;
 static void pipe_job(uint32_t prev)
 {
+#if OP_LATENCY_DIAG
+    const uint32_t start = fm1_ticks();
+#endif
     post_job(prev);
     a_tpost = fm1_ticks();
     pxn_serve();
+#if OP_LATENCY_DIAG
+    lat.worker_ticks += fm1_ticks() - start;
+#endif
 }
 static void dsp_pipe_run(int run)                      /* run: the engine on (else bypassed) */
 {
@@ -537,9 +562,15 @@ static void dsp_pipe_run(int run)                      /* run: the engine on (el
     if (run) for (uint32_t o = 0; o < A_FR; o += PX_MAX_BLOCK)
         px_engine_part(&g_eng, a_nb[a_nbi] + o, a_nb[a_nbi] + o, PX_MAX_BLOCK, PX_PART_NAM);
     if (job) {
+#if OP_LATENCY_DIAG
+        const uint32_t wait_at = fm1_ticks();
+#endif
         if (run) pxn_srv_end();
         if (fm1_cpu1_wait() < 0) { a_c1_off(); post_job(prev); }   /* (dropped: here, and one core from now on) */
         else if (run) a_late += ((int32_t)(a_tpost - tpre) - a_late) / 4;
+#if OP_LATENCY_DIAG
+        lat.work.wait += fm1_ticks() - wait_at;
+#endif
     }
     a_nbv = (uint8_t)run;
     a_nbi = (uint8_t)prev;
@@ -582,6 +613,16 @@ static uint16_t a_lpsh[PXN_NL];
 static uint16_t a_lpsh[PXN_NL] __attribute__((section(".bss.hi.a_lpsh")));
 #endif
 static uint32_t a_cl[2], a_cpk[2];                     /* v40.2: each core's load (%, smoothed) and peak since the preset was set */
+#if OP_LATENCY_DIAG
+static void lat_worker_layer(void)
+{
+    if (!px_nam_lp_queued()) return;
+    const uint32_t start = fm1_ticks();
+    if (px_nam_lp_b(&g_eng)) lat.worker_ticks += fm1_ticks() - start;
+}
+#else
+#define lat_worker_layer() ((void)px_nam_lp_b(&g_eng))
+#endif
 static void lp_job(uint32_t arg)
 {
     uint32_t done = a_lpdone;
@@ -590,17 +631,20 @@ static void lp_job(uint32_t arg)
         fm1_cpu1_sync();
         if (a_lpreq != done) {                         /* an interrupt asked for the blocks after the amp */
             const uint32_t q = a_lparg, upto = a_lpupto;
-            while (px_nam_lp_before(upto)) px_nam_lp_b(&g_eng);   /* (the network blocks they play, first) */
+            while (px_nam_lp_before(upto)) lat_worker_layer();   /* (the network blocks they play, first) */
             const uint32_t t0 = fm1_ticks();
             post_run(q & 1u, (int)(q >> 2 & 1u), (int)(q >> 1 & 1u));
             a_lptp = fm1_ticks() - t0;
+#if OP_LATENCY_DIAG
+            lat.worker_ticks += a_lptp;
+#endif
             fm1_cpu1_sync();
             a_lpdone = ++done;                         /* (the output is there: a_dec may send it) */
             fm1_cpu1_sync();
             continue;
         }
         if (a_lpquit) break;                           /* (asked to return: the network blocks left stay queued) */
-        px_nam_lp_b(&g_eng);                           /* (the oldest network block handed over, if any) */
+        lat_worker_layer();                             /* (the oldest network block handed over, if any) */
     }
 }
 /* the blocks after the amp asked by the interrupt before are done: a_res is whole, and the lanes and those blocks'
@@ -894,6 +938,9 @@ static __attribute__((noinline)) void note_input(const uint32_t *s, unsigned n)
 #endif
 static void a_block(const uint8_t *data, int len)      /* a guitar block: its DSP started, or run */
 {
+#if OP_LATENCY_DIAG
+    lat_rx(data, len);
+#endif
 #if DSP_CPU1
     const uint32_t t_irq = fm1_ticks();
 #endif
@@ -905,6 +952,11 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
 #endif
     a_collect();
 #if DSP_CPU1
+#if OP_LATENCY_DIAG
+    lat.work.wait += a_encw;
+    lat.work.source = lat.work.rx;
+    lat.work.mode = a_c1 ? 1 : 0;
+#endif
     if (g_eng.wl_on) px_wet_swap(&g_eng);              /* v39: nothing runs: the lanes' buffers change roles */
 #endif
     const uint32_t *s = (const uint32_t *)data;
@@ -972,7 +1024,17 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
         }
         a_c1_off();
     }
-    if (a_c1) { dsp_pipe(t_irq); return; }            /* (the lanes: in post_job) */
+    if (a_c1) {
+#if OP_LATENCY_DIAG
+        lat.work.mode = g_eng.nam_lp ? 3 : 2;
+        if (!a_bypass && !a_hold) {
+            lat.work.source = a_nbv ? lat.nb_id[a_nbi ^ 1u] : 0;
+            lat.nb_id[a_nbi] = lat.work.rx;
+        } else lat.work.mode = 4;
+#endif
+        dsp_pipe(t_irq);
+        return;
+    }            /* (the lanes: in post_job) */
     a_nbv = 0;
 #endif
     dsp_block();
@@ -983,11 +1045,17 @@ static void a_send(int32_t *d, uint32_t n)             /* an output block filled
     uad_send();
 #endif
 #if DSP_CPU1
+#if OP_LATENCY_DIAG
+    uint32_t collect_at = fm1_ticks();
+#endif
     a_decw = 0;
     if (a_lpw) a_decw = a_lp_post();                   /* v40.2: the layer split: only its output (the worker goes on) */
     else
 #endif
     a_collect();                                       /* the previous block must be finished */
+#if OP_LATENCY_DIAG
+    lat.work.wait += fm1_ticks() - collect_at;
+#endif
     if (n > A_FR) n = A_FR;
 #if PX_OWN_FX
     if (a_res_sp) for (uint32_t i = 0; i < n; i++) { d[2u * i] = a_res[i]; d[2u * i + 1u] = a_resr[i]; }   /* (L, R) */
@@ -1000,6 +1068,9 @@ static void a_send(int32_t *d, uint32_t n)             /* an output block filled
         px_ua_block(d, n);
         a_uat = fm1_ticks() - t;
     }
+#endif
+#if OP_LATENCY_DIAG
+    lat_tx(d, (unsigned)a_hold << 4 | (unsigned)a_bypass << 5 | (unsigned)(g_eng.amp_nam && g_eng.cur.on[PX_B_AMP]) << 6);
 #endif
 }
 #if OP_BT_AUDIO
@@ -1043,6 +1114,9 @@ void fm1_alnk0_irq(void)
     a_irq_t0 = t0 ? t0 : 1u;
     iis_irq_handler(0);
     d = fm1_ticks() - t0;
+#if OP_LATENCY_DIAG
+    lat.irq_ticks += d;
+#endif
     if (d > a_irq_in_s) a_irq_in_s = d;
     if (d > a_irq_in) a_irq_in = d;
 }

@@ -41,6 +41,10 @@ static void a_enc(void *priv, uint8_t *data, int len, uint8_t ch)     /* guitar 
 #ifdef A_ORDER_SEEN
     if (a_dq) A_ORDER_SEEN(d != 0);             /* (an image that counts them: a noted block filled, or its note dropped) */
 #endif
+#if OP_LATENCY_DIAG
+    lat.unfilled += a_dq && !d;
+    lat.overwritten += a_encd != 0;
+#endif
     a_dq = 0;
     a_block(data, len);
     if (d) a_send(d, a_dqn);
@@ -49,6 +53,12 @@ static void a_enc(void *priv, uint8_t *data, int len, uint8_t ch)     /* guitar 
 static void a_dec(void *priv, uint8_t *data, int len, uint8_t ch)     /* output block to fill */
 {
     (void)priv; (void)ch;
+#if OP_LATENCY_DIAG
+    lat.tx_again += lat.tx_half == (uintptr_t)data;
+    lat.tx_half = (uintptr_t)data;
+    lat.bad_len += len != 8 * A_FR;
+    lat.unfilled += a_dq != 0;
+#endif
     if (!a_encd) {
         a_swaps++;
         if (!a_dq && !A_ORDER_OLD) { a_dq = (int32_t *)data; a_dqn = (uint32_t)len / 8u; a_dqt = fm1_ticks(); return; }

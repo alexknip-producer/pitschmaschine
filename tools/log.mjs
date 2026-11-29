@@ -277,9 +277,22 @@ export function c1Words(c1) {
 // 28: le, the eleventh, "LE ...": the LE links and the editor; test build 33: cen, the twelfth, "CEN ...": the central role for the
 // footswitch, until test build 32 the end of the LE line)
 export function diagFields([boot, last, ble, link, trace, hci, l6, isr, c1, c1r, le, cen]) {
+  let latency;
+  if (/^LAT(?: [0-9a-f]{8}){8}$/i.test(hci) && /^LATSTAT(?: [0-9a-f]{8}){14}$/i.test(l6)) {
+    const words = line => line.split(" ").slice(1).map(v => parseInt(v, 16));
+    const [frames, flags, rx, source, rxTicks, readyTicks, txTicks, waitTicks] = words(hci);
+    const [writes, unfilled, overwritten, skipped, repeated, rxHalfAgain, txHalfAgain, late,
+      badLength, avg0, max0, avg1, max1, estimatedMissingRx] = words(l6);
+    const pct = v => +(v * 44100 / (frames * 240000)).toFixed(2);
+    latency = {frames, route: flags & 15, hold: !!(flags & 16), bypass: !!(flags & 32), namEnabled: !!(flags & 64),
+      rx, source, pipelineBlocks: source ? (rx - source) >>> 0 : null, rxTicks, readyTicks, txTicks, waitTicks,
+      writes, unfilled, overwritten, skipped, repeated, rxHalfAgain, txHalfAgain, late, badLength, estimatedMissingRx,
+      cpu0AveragePct: pct(avg0), cpu0PeakPct: pct(max0), cpu1AveragePct: pct(avg1), cpu1PeakPct: pct(max1)};
+    hci = l6 = undefined;
+  }
   const a2dp = l6 && l6.startsWith("A2") ? l6 : undefined, fifo = l6 && l6.startsWith("FIFO") ? l6 : undefined;
   const hci0 = l6 && !a2dp && !fifo ? l6 : undefined;
-  return { boot: parseBoot(boot), lastBoot: parseLast(last), ble: parseBle(ble), link, trace, hci, hci0, a2dp, fifo, isr, c1,
+  return { ...(latency ? {latency} : {}), boot: parseBoot(boot), lastBoot: parseLast(last), ble: parseBle(ble), link, trace, hci, hci0, a2dp, fifo, isr, c1,
            c1r: c1r && c1r.startsWith("C1R") ? c1r : undefined, le: le && le.startsWith("LE ") ? le : undefined,   // (le: test build 28)
            cen: cen && cen.startsWith("CEN ") ? cen : undefined };   // (cen: test build 33)
 }
@@ -333,6 +346,7 @@ export function show(r, prev, say) {
   if (r.le) say(`le         ${r.le}`);   // (test build 28: the LE links, the editor; up to 32 the central role for the footswitch)
   if (r.cen) say(`cen        ${r.cen}`);   // (test build 33: the central role for the footswitch)
   if (r.trace) say(`trace      ${r.trace}`);
+  if (r.latency) say(`latency    ${JSON.stringify(r.latency)}`);
   if (r.hci) say(`hci        ${r.hci}`);
   if (r.hci0) say(`hci0       ${r.hci0}`);
   if (r.a2dp) {

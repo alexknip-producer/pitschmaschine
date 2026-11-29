@@ -953,6 +953,7 @@ static char *bt_msg_text(char *o, const bt_msg_t *m)
  * (13 the phone ended it, 08 supervision timeout, 22 LMP response timeout, 05 authentication failure), 03:ss a link that failed
  * to come up and its status; test build 37: the timers, TS TU TF TI TR TB (bt_timers_text); and as many of the newest messages
  * as fit) */
+#if !OP_LATENCY_DIAG
 void bt_hci_line(char *out)
 {
     char *o = ble__put(out, "HCI n ");
@@ -970,6 +971,7 @@ void bt_hci_line(char *out)
     for (i = k - m; i < k; i++) o = bt_msg_text(o, &bt_msg_last[i % BT_MSG_LAST]);
     *o = 0;
 }
+#endif
 static char *bt_words(char *o, const volatile uint32_t *v, uint32_t n)   /* n words in hex, each after a space */
 {
     while (n--) { *o++ = ' '; o = bt__hex(o, *v++, 8); }
@@ -979,6 +981,7 @@ static char *bt_words(char *o, const volatile uint32_t *v, uint32_t n)   /* n wo
 /* the music path's health (test build 13, in place of build 12's a2dp line): "FIFO" and 4 words in hex: the packets the FIFO
  * took, the ones it dropped (full | too big << 16), the library's packets given back undecoded, the heals (tools/log.mjs
  * names them) */
+#if !OP_LATENCY_DIAG
 void bt_fifo_line(char *out)
 {
     char *o = ble__put(out, "FIFO");
@@ -986,6 +989,8 @@ void bt_fifo_line(char *out)
     o = bt_words(o, &bt_a2.drop, 3u);
     *o = 0;
 }
+
+#endif
 
 /* the second core (test build 12): "C1 1 G 0@0 K 2232 KEY 0 P 03/0B V 1452 D 3452 SE 1@1453 E 0/0 CN 0 S 00000000 F 0/0 W 0".
  * G: why it is off and when (ms); K: how deep its stack has gone (bytes of 2,816); KEY: the key held at power-on (1 CAB, 2

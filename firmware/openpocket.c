@@ -754,6 +754,31 @@ static void ed_diag_line(uint32_t i, char *out);
 #else
 #define BT_OFF_BY_KEY 0
 #endif
+#if OP_LATENCY_DIAG
+/* DIAG is served by the main loop. Mask only for the copy, never for text
+ * formatting or MIDI. Keep the two diagnostic lines inside the existing MTU. */
+static void latency_line(char *out, unsigned stats)
+{
+    const int enabled = FM1_ICFG(FM1_IRQ_ALNK0) & (1u << ((FM1_IRQ_ALNK0 & 7u) * 4u));
+    if (enabled) fm1_irq_mask(FM1_IRQ_ALNK0);
+    __asm__ volatile("" ::: "memory");
+    struct lat_record r = lat.trace[(lat.writes - 1u) % 4u];
+    uint32_t values[] = {A_FR, r.mode, r.rx, r.source, r.rx_at, r.ready_at, r.tx_at, r.wait};
+    uint32_t counts[] = {lat.writes, lat.unfilled, lat.overwritten, lat.skipped, lat.repeated,
+                         lat.rx_again, lat.tx_again, lat.late, lat.bad_len,
+                         lat.avg[0], lat.peak[0], lat.avg[1], lat.peak[1], lat.rx_gap};
+    __asm__ volatile("" ::: "memory");
+    if (enabled) fm1_irq_unmask(FM1_IRQ_ALNK0);
+    char *end = ble__put(out, stats ? "LATSTAT" : "LAT");
+    uint32_t *v = stats ? counts : values;
+    unsigned n = stats ? sizeof counts / sizeof *counts : sizeof values / sizeof *values;
+    for (unsigned i = 0; i < n; i++) {
+        *end++ = ' ';
+        end = bt__hex(end, v[i], 8);
+    }
+    *end = 0;
+}
+#endif
 static void ed_diag_line(uint32_t i, char *out)
 {
     if (i == 0u) ble_boot_text(out, ms_now(), op_diag.safe, op_diag.stage, op_pwr.rst, guard.failed);
@@ -761,9 +786,13 @@ static void ed_diag_line(uint32_t i, char *out)
     else if (i == 2u) ble_test_line(out);
     else if (i == 3u) ble_midi_line(out);
 #if OP_BT_AUDIO
+#if OP_LATENCY_DIAG
+    else if (i == 5u || i == 6u) latency_line(out, i == 6u);
+#else
     else if (i == 5u) bt_hci_line(out);
     else if (i == 6u) bt_fifo_line(out);  /* (test build 13; build 12: the phone's packets at the controller; 9 to 11: the first
                                            * HCI messages since boot) */
+#endif
     else if (i == 7u) bt_isr_line(out);
     else if (i == 8u) bt_c1_line(out);
     else if (i == 9u) bt_c1r_line(out);   /* (test build 19) */
