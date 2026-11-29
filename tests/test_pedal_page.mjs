@@ -138,6 +138,9 @@ await page.mouse.move(mc.x, mc.y);
 await page.mouse.wheel(0, -NOTCH);
 s = await until((x) => x.volume === 62);
 ok(s.volume === 62, "MASTER wheel: one notch up, the hysteresis' 2");
+// The next relative key uses the browser's last rendered volume. The API
+// can already report 62 before the page receives that frame.
+await page.waitForSelector('#master[aria-valuenow="62"]');
 await page.locator("#master").focus();
 await page.keyboard.press("ArrowDown");
 s = await until((x) => x.volume === 60);
