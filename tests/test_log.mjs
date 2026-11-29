@@ -103,6 +103,16 @@ ok(parseBle("ADVERTISING?").state === "unknown", "a line this tool does not know
   // the image's nine lines through the tool's own classification (diagFields) and report (show): build 13, 12, 9-11, and the
   // safe-mode boot after a crash (the DSP off: W 0 there says nothing)
   const info = { identity: "OpenPocket", version: "v40", port: "OpenPocket" };
+  const words = (name, values) => [name, ...values.map(v => v.toString(16).padStart(8, "0"))].join(" ");
+  const stat = words("LATSTAT", [750, 0, 1, 2, 3, 4, 5, 6, 0, 17415, 30000, 8708, 15000, 7]);
+  const latLog = (flags, source, stats = stat) => diagFields(["UP 1", "LAST OK", "BT", "", "",
+    words("LAT", [64, flags, 750, source, 9000, 9500, 9600, 150]), stats]);
+  const ll = latLog(67, 749).latency;
+  ok(ll?.frames === 64 && ll.route === 3 && ll.namEnabled && !ll.bypass && ll.pipelineBlocks === 1 &&
+     ll.rxTicks === 9000 && ll.txTicks === 9600 && ll.waitTicks === 150 && ll.estimatedMissingRx === 7 &&
+     ll.skipped === 2 && ll.cpu0AveragePct === 50 && ll.cpu1AveragePct === 25, "64-frame NAM trace, times, counters and core occupancy");
+  ok(latLog(0, 0).latency.pipelineBlocks === null && latLog(36, 750).latency.bypass &&
+     !latLog(67, 749, stat.slice(0, -2)).latency, "priming, bypass and truncated latency reports");
   const report = (l6, c1l, boot = "UP 30000 SAFE 0 STAGE 8 RST 1 GUARD 0", last = "LAST OK", ble = "BT VIS IRQ 40:1234 41:567 EV 4 RDY SCAN 1") => {
     const out = [], r = { time: "", level: "full", info, ...diagFields([boot, last, ble, "LINK", "EV", "HCI", l6, "ISR", c1l]) };
     show(r, null, (x) => out.push(x));
