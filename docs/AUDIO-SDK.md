@@ -3,6 +3,8 @@
 Source: JieLi's official SDK `fw-AC79_AIoT_SDK` V1.2.0 (Gitee: gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK).
 Apache 2.0 licence → reusable in OpenPocket (compatible with GPL-3.0 in that direction).
 
+The experimental 64-frame build, RX and TX timing diagram, and analog round-trip measurement procedure are documented in [LOW-LATENCY.md](LOW-LATENCY.md).
+
 ## What the SDK gives us
 - `include_lib/driver/cpu/wl82/asm/iis.h` — I2S (ALNK) API: `iis_open`, `iis_set_sample_rate`,
   `iis_set_enc_data_handler` (input), `iis_set_dec_data_handler` (output), `iis_irq_handler`.
