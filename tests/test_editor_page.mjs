@@ -153,7 +153,7 @@ await sleep(250);
 ps = await pedalState();
 ok(ps.amp[2] === +(await page.inputValue("#p2")), `keyboard: slider 3 = ${await page.inputValue("#p2")} in the page, ${ps.amp[2]} on the pedal`);
 const before3 = ps.amp[3];
-await page.locator(".prm").nth(3).locator(".nudge").nth(1).click();
+await page.locator(".prm").filter({ has: page.locator("#p3") }).getByRole("button", { name: /up one step/ }).click();
 await sleep(250);
 ok((await pedalState()).amp[3] === before3 + 1, "the + beside a slider: one step up");
 

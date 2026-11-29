@@ -86,7 +86,7 @@ await page.screenshot({ path: join(OUT, "page_1_start.png"), fullPage: true });
 await page.click("#connect");
 await page.waitForSelector("#devinfo:not([hidden])", { timeout: 15000 });
 const fw = await page.textContent("#d-fw");
-ok(/OpenPocket v23/.test(fw), `detected: ${fw}`);
+ok(/OpenPocket or pitschmaschine v23 \(PocketX_923\)/.test(fw), `detected: ${fw}`);
 ok(await page.isEnabled("#install"), "Install enabled");
 await page.screenshot({ path: join(OUT, "page_2_found.png"), fullPage: true });
 await page.click("#install");
@@ -94,10 +94,10 @@ await page.waitForFunction(() => /PocketX_924/.test(document.getElementById("msg
   document.getElementById("msg").classList.contains("err"), null, { timeout: 240000 });
 const msg = await page.textContent("#msg");
 ok(/PocketX_924/.test(msg), `result: ${msg}`);
-ok(/OpenPocket v24/.test(msg) && await page.isVisible("#next") && /WHATS-NEW-v24\.md$/.test(await page.getAttribute("#notes", "href")), "the result names the version and links the editor and the release notes");
+ok(/OpenPocket or pitschmaschine v24 \(PocketX_924\)/.test(msg) && await page.isVisible("#next") && /WHATS-NEW-v24\.md$/.test(await page.getAttribute("#notes", "href")), "the result names the version and links the editor and the release notes");
 ok(await page.$$eval("#steps span", (s) => s.length > 0 && s.every((e) => e.className === "done")), "every stage shows done, none still lit");
 await page.waitForTimeout(1500);
-ok(/OpenPocket v24/.test(await page.textContent("#d-fw")), "the page now sees OpenPocket v24");
+ok(/OpenPocket or pitschmaschine v24 \(PocketX_924\)/.test(await page.textContent("#d-fw")), "the page now sees OpenPocket v24");
 await page.screenshot({ path: join(OUT, "page_3_done.png"), fullPage: true });
 ok(simLog.some((l) => /step2 rc=0/.test(l)), "the simulated pedal wrote the new app");
 
