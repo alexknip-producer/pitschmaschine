@@ -11,7 +11,7 @@
  *   amp ENABLE = PA9 at 3.3 V
  * I2S driver: the one from the official JieLi SDK (sdk/iis.bc, Apache-2.0), compiled from its bitcode.
  *
- * Processing runs in the I2S interrupt (block of 128 frames = 2.9 ms), in float on the hardware
+ * Processing runs from the I2S interrupt (128 frames = 2.90 ms, 64 = 1.45 ms), in float on the hardware
  * FPU (-mcpu=r3 -mfprev1). Safeguard: if the DSP takes more than 85 % of the time for 8 blocks
  * in a row, we switch to BYPASS (direct guitar) instead of locking up the pedal. The UI shows the load.
  */
@@ -47,7 +47,7 @@ void cpu_assert_debug(void) { }
 void P33_SYSTEM_RESET(void) { for (;;) ; }
 
 #if !OP_BLE_TEST   /* the ble build has a real heap (ble/ble_os.c); iis_open draws its block from it */
-static uint8_t jl_heap[4096] __attribute__((aligned(8)));   /* iis_open: 2 channels x 8 x sr_points (256) */
+static uint8_t jl_heap[32u * OP_AUDIO_FRAMES] __attribute__((aligned(8)));   /* iis_open: 2 channels x 8 bytes x sr_points */
 void *malloc(unsigned n) { return (n <= sizeof jl_heap) ? jl_heap : 0; }   /* single block: iis_open */
 void free(void *p) { (void)p; }
 #endif
@@ -74,7 +74,7 @@ int gpio_set_pull_down(uint32_t g, int on)   { jl_rmw(g, 0x14, on); return 0; }
 
 /* ===================== engine + interrupt-time processing ===================== */
 #define A_FR     OP_AUDIO_FRAMES                                  /* frames per I2S block */
-#define A_BUDGET (A_FR * 1000000u / 44100u * FM1_TICKS_PER_US)   /* ticks available per block (~2.9 ms) */
+#define A_BUDGET (A_FR * 1000000u / 44100u * FM1_TICKS_PER_US)   /* available TIMER4 ticks per DMA half */
 #ifndef OP_LATENCY_DIAG
 #define OP_LATENCY_DIAG 0
 #endif
@@ -213,7 +213,7 @@ static volatile uint32_t a_load, a_peak, a_blocks;     /* DSP load in % */
 /* v40.4: the smoothed loads' sums (the load x 8). Smoothed in whole per cent, (load * 7 + pct) / 8 rounded down at every
  * block: a load reached from below stopped up to 7 short (79 % read 73), one reached from above read right */
 static uint32_t a_lds, a_cls[2];
-/* v37: what can be heard as a crackle. a_xrun: blocks that took longer than their 2.9 ms (the output then repeats or
+/* v37: what can be heard as a crackle. a_xrun: blocks that took longer than one DMA period (the output then repeats or
  * misses part of a block), a_xrun_at the block of the last one; a_clip: blocks whose output reached the soft clipper's
  * knee (0.8 of full scale; it used to be a hard clip at full scale) */
 static volatile uint32_t a_xrun, a_xrun_at, a_clip, a_peak_all;
@@ -360,7 +360,7 @@ static void dsp_out(void)                              /* a_out -> a_res: safety
     /* the phone's music (bt_mix: read from the ring by CPU0 before the block was handed over, a_bt_fill), through the change
      * fade below with the guitar (up to test build 10 it was added after it, so a full preset change cut the guitar but left
      * the music at full level in the blocks the DMA then repeats while the interrupt is held, audio_apply). A NaN found in
-     * this block drops this block's music with the guitar (2.9 ms); from the next block on, a_bt_fill leaves it waiting */
+     * this block drops this block's music with the guitar; from the next block on, a_bt_fill leaves it waiting */
     if (a_nan) for (uint32_t i = 0; i < A_FR; i++) bt_mix[i] = bt_side[i] = 0.0f;
 #endif
     /* the output: a soft knee from 0.8 of full scale (the same slope there, then bending towards full scale, which it
@@ -497,7 +497,7 @@ static void dsp_job(uint32_t arg)
 /* the NAM network's helper core (CPU1), for its two-core modes: the job functions (px_nam_helper) */
 static int a_hrun(void (*fn)(uint32_t), uint32_t arg) { return fm1_cpu1_run(fn, arg); }
 static int a_hwait(void) { return fm1_cpu1_wait(); }
-/* v37: a NAM amp on two cores, pipelined (one block more latency: 2.9 ms). In each block's interrupt CPU1 first runs
+/* v37: a NAM amp on two cores, pipelined (one extra DMA half of latency). In each block's interrupt CPU1 first runs
  * the blocks after the amp on the previous block's network output (and makes its output), while CPU0 runs the blocks
  * before the amp on this block; then both run the network on this block (CPU1 as its helper). PRE and POST never touch
  * the same block's state (tests/engine/pipe_test.c: the same output as one core, one block later). */
@@ -537,8 +537,10 @@ static void pipe_job(uint32_t prev)
     const uint32_t start = fm1_ticks();
 #endif
     post_job(prev);
-    a_tpost = fm1_ticks();
-    pxn_serve();
+    if (!OP_LATENCY_DIAG || a_prun) {                  /* in diag, this job also times POST-only bypass */
+        a_tpost = fm1_ticks();
+        pxn_serve();
+    }
 #if OP_LATENCY_DIAG
     lat.worker_ticks += fm1_ticks() - start;
 #endif
@@ -549,7 +551,7 @@ static void dsp_pipe_run(int run)                      /* run: the engine on (el
     a_commit();                                        /* (before CPU1 starts: the engine is all ours here) */
     a_prun = (uint8_t)run;
     if (run) pxn_srv_begin(a_late > 0 ? a_late : 0);
-    const int job = fm1_cpu1_run(run ? pipe_job : post_job, prev);
+    const int job = fm1_cpu1_run(run || OP_LATENCY_DIAG ? pipe_job : post_job, prev);
     if (run && !job) pxn_srv_end();
     if (run) for (uint32_t o = 0; o < A_FR; o += PX_MAX_BLOCK) {
 #if PX_OWN_FX
@@ -940,6 +942,7 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
 {
 #if OP_LATENCY_DIAG
     lat_rx(data, len);
+    pxn_latency_wait = 0;
 #endif
 #if DSP_CPU1
     const uint32_t t_irq = fm1_ticks();
@@ -953,7 +956,7 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
     a_collect();
 #if DSP_CPU1
 #if OP_LATENCY_DIAG
-    lat.work.wait += a_encw;
+    lat.work.wait += fm1_ticks() - t_irq;
     lat.work.source = lat.work.rx;
     lat.work.mode = a_c1 ? 1 : 0;
 #endif
@@ -1033,6 +1036,9 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
         } else lat.work.mode = 4;
 #endif
         dsp_pipe(t_irq);
+#if OP_LATENCY_DIAG
+        lat.work.wait += pxn_latency_wait;
+#endif
         return;
     }            /* (the lanes: in post_job) */
     a_nbv = 0;
@@ -1144,7 +1150,7 @@ static int a_wait(volatile uint8_t *v, uint8_t until, uint32_t ms)   /* 1 = *v r
 /* Before the audio interrupt is held for a recompute: wait until silent blocks fill both halves of the output DMA, which keeps
  * playing its two halves over and over while the interrupt is held. A block reaches the DMA in the interrupt it is computed in
  * (px_aorder.h), one later through the NAM pipeline, and the fade can read 0 before its block is counted: 5 counted blocks,
- * 14.5 ms, for margin, bounded at 30. Up to test build 10 the hold began as soon as the fade read 0, while the halves still held
+ * for margin, bounded at 30 ms. Up to test build 10 the hold began as soon as the fade read 0, while the halves still held
  * the last full-level block and a half-faded one: a buzz at the DMA's 172 Hz for the length of the recompute, on every full
  * preset change (every image) */
 static void a_quiet_dma(void)

@@ -18,6 +18,8 @@ for name in pipe_test wet_test bassout tails usbret; do
 done
 "$cc" -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all $flags $fx -DPXN_EMUVEC tests/engine/lp_test.c firmware/px_math.c -lm -o "$out/lp"
 "$out/lp"
+"$cc" -O1 $flags $fx -DOP_LATENCY_DIAG=1 tests/engine/lp_stuck.c firmware/px_math.c -lm -o "$out/diag_stuck"
+"$out/diag_stuck"
 # Real host scheduling complements lp_test's deterministic simulated worker.
 "$cc" -O2 -pthread $flags $fx tests/engine/lp_threads.c firmware/px_math.c -lm -o "$out/lp_threads"
 "$out/lp_threads"
@@ -35,3 +37,9 @@ cmp "$out/rapid-128.raw" "$out/rapid-64.raw"
 echo "128 rapid all-on USER NAM and 1024-tap USER IR changes, stereo identical"
 cmp "$out/stereo-128.raw" "$out/stereo-64.raw"
 echo "12 all-on chains with model changes and tails, 786432 stereo frames identical"
+
+if python3 -c 'import scipy.io.wavfile' 2>/dev/null; then
+    python3 tests/test_latency_wav.py
+else
+    echo "WAV analyzer test skipped (needs NumPy and SciPy)"
+fi

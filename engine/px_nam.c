@@ -5202,6 +5202,14 @@ volatile uint32_t pxn_w[4];
 #define PXN_DCLK() 0u
 #define PXN_DEVW(k, t) ((void)(t))
 #endif
+#if OP_LATENCY_DIAG
+uint32_t pxn_latency_wait;
+extern uint32_t (*px_clock)(void);
+static uint32_t pxn_wait_clock(void) { return px_clock ? px_clock() : 0u; }
+#define PXN_WAIT_DONE(start) (pxn_latency_wait += pxn_wait_clock() - (start))
+#else
+#define PXN_WAIT_DONE(start) ((void)0)
+#endif
 static struct {
     pxn_model *m;
     volatile int32_t seq, hs, n, mdone, hlay, hdone, stop;   /* mdone: layers CPU0 has posted; hlay: layers CPU1 has */
@@ -5284,6 +5292,9 @@ static void pxn_srv_block(pxn_model *m, int n)           /* CPU0: the layers of 
         pxn_sv.mdone = i + 1;
         PXN_SSTEP(0);
     }
+#if OP_LATENCY_DIAG
+    const uint32_t frame_wait = pxn_wait_clock();
+#endif
     const uint32_t tw0 = PXN_DCLK();
     for (uint32_t k = 0; pxn_sv.hdone != q; ) {
         PXN_SYNC();
@@ -5295,6 +5306,7 @@ static void pxn_srv_block(pxn_model *m, int n)           /* CPU0: the layers of 
             pxn_sv_on = 0;
         }
     }
+    PXN_WAIT_DONE(frame_wait);
     PXN_DEVW(0, tw0);
 #ifdef PXN_DEV
     pxn_w[3]++;
@@ -5470,8 +5482,9 @@ static inline int pxn_lp_wait_a(uint32_t b, int lo, int hi)   /* CPU0's pxn_lp_w
     for (int j = lo; j <= hi; j++)
         while ((int32_t)(pxn_lp->ld[j] - b) < 0) {
             PXN_SYNC(); PXN_LSTEP();
-            if (pxn_lp_late(t0)) return 1;
+            if (pxn_lp_late(t0)) { PXN_WAIT_DONE(t0); return 1; }
         }
+    PXN_WAIT_DONE(t0);
     return 0;
 }
 static inline void pxn_lp_next(pxn_layer *L)
@@ -5491,8 +5504,9 @@ void pxn_lp_a(pxn_model *m, const float *in, float *out)
         const uint32_t t0 = pxn_lp_t0();
         while (b - pxn_lp_out >= PXN_LPQ) {              /* (the queue full: CPU1 far behind) */
             PXN_SYNC(); PXN_LSTEP();
-            if (pxn_lp_late(t0)) return;
+            if (pxn_lp_late(t0)) { PXN_WAIT_DONE(t0); return; }
         }
+        PXN_WAIT_DONE(t0);
     }
     pxn_lpe *e = &pxn_lp->e[b % PXN_LPQ];
     /* v40.4: layers 0..s here: as far as asked (pxn_lp_s), and no further than the other core has finished the block

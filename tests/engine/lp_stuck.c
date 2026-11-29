@@ -22,13 +22,22 @@ int main(void)
     pxn_mode_v = 5;
     if (!pxn_lp_ok()) { puts("lp cannot run"); return 1; }
     pxn_lp_clock(tk, 1000u);
+#if OP_LATENCY_DIAG
+    px_clock = tk;
+#endif
     /* 1: the queue full, the other core never finishing */
     pxn_reset(m); pxn_lp_reset(); pxn_lp_split(3);
     for (int b = 0; b < PXN_LPQ; b++) pxn_lp_a(m, in, out);
     if (pxn_lp_gave_up() || pxn_lp_queued() != PXN_LPQ) { puts("FAIL 1a"); return 1; }
+#if OP_LATENCY_DIAG
+    const uint32_t before = pxn_latency_wait;
+#endif
     out[0] = 12345.0f;
     pxn_lp_a(m, in, out);
     if (!pxn_lp_gave_up() || pxn_lp_queued() != PXN_LPQ || out[0] != 12345.0f) { puts("FAIL 1b"); return 1; }
+#if OP_LATENCY_DIAG
+    if (pxn_latency_wait - before < 1000u || pxn_latency_wait - before > 1010u) return 1;
+#endif
     pxn_lp_a(m, in, out);                                   /* (given up: returns at once) */
     if (pxn_lp_queued() != PXN_LPQ) { puts("FAIL 1c"); return 1; }
     /* 2: a forced rise waiting for layers the other core never runs */

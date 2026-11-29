@@ -40,6 +40,18 @@ static void a_send(int32_t *out, uint32_t n)
 
 int main(void)
 {
+    /* The counters must average occupied timer ticks, including worker
+     * counter wrap, and keep peaks across the end of the first window. */
+    lat.worker_ticks = UINT32_MAX - 50u;
+    lat_rx(rx[0], sizeof rx[0]);
+    for (unsigned i = 0; i < 256; i++) {
+        lat.irq_ticks = 100 + 2 * (i % 2);
+        lat.worker_ticks += 40 + 4 * (i % 2);
+        ticks += PERIOD;
+        lat_rx(rx[(i + 1u) % 2u], sizeof rx[0]);
+    }
+    assert(lat.avg[0] == 101 && lat.peak[0] == 102);
+    assert(lat.avg[1] == 42 && lat.peak[1] == 44);
     for (pipelined = 0; pipelined <= 1; pipelined++) {
         const int lag = (2 + pipelined) * FR;
         memset(tx, 0, sizeof tx);
