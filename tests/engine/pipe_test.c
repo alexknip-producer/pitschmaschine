@@ -5,8 +5,8 @@
 #include <string.h>
 #include <math.h>
 #include "px_dsp.h"
-#define FR 128
-#define NB 120
+#define FR OP_AUDIO_FRAMES
+#define NB (15360 / FR)
 static px_engine e;
 static float sig[FR * NB], ref[FR * NB], got[FR * NB];
 int main(void)
@@ -17,12 +17,12 @@ int main(void)
         sig[i] = 0.3f * sinf((float)i * 0.0157f) * (i % 9000 < 5000) + 0.02f * (((s >> 8) & 65535) / 32768.0f - 1.0f);
     }
     int bad = 0, n = 0;
-    for (int f = 0; f < 24; f++) {
+    for (int f = 0; f < px_preset_count(); f++) {
         px_preset_t p;
         px_preset_factory(&p, f);
         if (!p.on[PX_B_AMP] || p.type[PX_B_AMP] != PX_AMP_NAM) continue;
         px_engine_init(&e, 44100.0f); px_engine_set(&e, &p);
-        for (int b = 0; b < NB * 2; b++) px_engine_process(&e, sig + 64 * b, ref + 64 * b, 64);
+        for (int b = 0; b < NB * FR / 64; b++) px_engine_process(&e, sig + 64 * b, ref + 64 * b, 64);
         px_engine_init(&e, 44100.0f); px_engine_set(&e, &p);
         static float nb[2][FR];
         int cur = 0;

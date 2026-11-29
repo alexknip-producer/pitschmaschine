@@ -24,8 +24,8 @@
 #include "px_dsp.h"
 
 #define SR 44100.0f
-#define FR 128
-#define NB 1200                                        /* 3.48 s */
+#define FR OP_AUDIO_FRAMES
+#define NB (153600 / FR)                                        /* 3.48 s */
 #define N (FR * NB)
 static px_engine e;
 static float in[N], o_on[N], o_off[N], o_l[N], o_r[N], o_x[N];
@@ -54,7 +54,7 @@ static void run_m(const px_preset_t *p, float *y, float *r, int mode)
 {
     px_engine_init(&e, SR);
     px_engine_set(&e, p);
-    if (lanes) px_wet_mode(&e, 1, 2 * FR);
+    if (lanes) px_wet_mode(&e, 1, PX_WL_LAG);
     for (int k = 0; k < N; k += FR) {
         if (lanes) px_wet_swap(&e);
         for (int o = 0; o < FR; o += 64) {
@@ -238,7 +238,7 @@ int main(int argc, char **argv)
         preset(&s, 0, 0);
         s.on[PX_B_AMP] = 0; s.on[PX_B_CAB] = 0;
         px_engine_init(&e, SR); px_engine_tails(&e, 1); px_engine_set(&e, &s);
-        if (lanes) px_wet_mode(&e, 1, 2 * FR);
+        if (lanes) px_wet_mode(&e, 1, PX_WL_LAG);
         px_preset_t off = s; off.on[PX_B_REVERB] = 0;
         const int cut = (int)(0.8f * SR) / FR * FR;
         for (int k = 0; k < N; k += FR) {

@@ -40,11 +40,16 @@ static uint32_t rs = 99u;
 static uint32_t rnd(void) { rs = rs * 1664525u + 1013904223u; return rs >> 8; }
 static int ntypes_old(int b)                           /* the models both builds have: PX_OWN_FX's own come last */
 {
-    int n = px_ntypes(b);
-    while (n > 0 && (!strcmp(px_type_name(b, n - 1), "LOW OCTAVE") || !strcmp(px_type_name(b, n - 1), "PAD") ||
-                     !strcmp(px_type_name(b, n - 1), "TREBLE BOOST") || !strcmp(px_type_name(b, n - 1), "TAPE FLUTE") ||
-                     !strcmp(px_type_name(b, n - 1), "WAH"))) n--;
-    return n;
+    /* The model IDs that exist in both images are a contiguous prefix.
+     * Keep comparing all shared IDs when the BT release appends a type. */
+    switch (b) {
+    case PX_B_PITCH: return PX_PIT_DETUNE + 1;
+    case PX_B_SFX:   return PX_SFX_SYNTH + 1;
+    case PX_B_DRIVE: return PX_DRV_HM2 + 1;
+    case PX_B_MOD:   return PX_MOD_VIBRATO + 1;
+    case PX_B_SYN:   return PX_SYN_BARI + 1;
+    default:         return px_ntypes(b);
+    }
 }
 /* test build 44: the Bluetooth image changes these on purpose (engine/px_dsp.c; tests/engine/synfix.c): SHIMMER's octave voice
  * (here its amount, SHIMMER, is 0: the reverb type itself, its tank and its other knobs, is still compared bit for bit), and

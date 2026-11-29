@@ -13,7 +13,7 @@
 #include <string.h>
 #include "px_dsp.h"
 
-#define FR 128
+#define FR OP_AUDIO_FRAMES
 #define SR 44100.0f
 static px_engine e;
 static int failed, lanes;
@@ -28,8 +28,8 @@ static double run(int nblocks, int burst, float *peak)
     for (int b = 0; b < nblocks; b++) {
         for (int i = 0; i < FR; i++) in[i] = burst ? 0.3f * sinf((float)(b * FR + i) * 0.0313f) : 0.0f;
         if (lanes) px_wet_swap(&e);
-        px_engine_process(&e, in, out, 64);
-        px_engine_process(&e, in + 64, out + 64, 64);
+        for (int i = 0; i < FR; i += PX_MAX_BLOCK)
+            px_engine_process(&e, in + i, out + i, PX_MAX_BLOCK);
         if (lanes) px_wet_run(&e, 0, 0);
         for (int i = 0; i < FR; i++) {
             if (!isfinite(out[i])) { if (peak) *peak = 1e9f; return 1e9; }
@@ -59,7 +59,7 @@ static void start(const px_preset_t *p, int tails)
     px_engine_init(&e, SR);
     px_engine_tails(&e, tails);
     px_engine_set(&e, p);
-    if (lanes) px_wet_mode(&e, 1, 2 * FR);
+    if (lanes) px_wet_mode(&e, 1, PX_WL_LAG);
     e.dly_len = e.dly_tgt;
 }
 
@@ -104,7 +104,7 @@ int main(void)
         other.type[PX_B_DELAY] = PX_DLY_TAPE; other.p[PX_B_DELAY][0] = 80; other.p[PX_B_DELAY][1] = 0;
         ok(px_engine_change(&e, &other) == PX_CH_FULL, "a change of amp type is a full one");
         px_engine_set(&e, &other);
-        if (lanes) px_wet_mode(&e, 1, 2 * FR);
+        if (lanes) px_wet_mode(&e, 1, PX_WL_LAG);
         run(blocks(400), 0, 0);
         float pk3;
         const double en3 = run(blocks(1000), 0, &pk3);

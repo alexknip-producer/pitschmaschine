@@ -21,8 +21,8 @@
 #include "px_dsp.h"
 
 #define SR 44100.0f
-#define FR 128
-#define NB 900                                         /* 2.6 s */
+#define FR OP_AUDIO_FRAMES
+#define NB (115200 / FR)                                         /* 2.6 s */
 #define N (FR * NB)
 static px_engine e;
 static float in[N], xr[N], o_a[N], o_b[N], o_c[N], o_l[N], o_r[N];
@@ -38,7 +38,7 @@ static void run_m(const px_preset_t *p, float *y, float *r, int mode)
 {
     px_engine_init(&e, SR);
     px_engine_set(&e, p);
-    if (lanes) px_wet_mode(&e, 1, 2 * FR);
+    if (lanes) px_wet_mode(&e, 1, PX_WL_LAG);
     for (int k = 0; k < N; k += FR) {
         if (lanes) px_wet_swap(&e);
         for (int o = 0; o < FR; o += 64) {

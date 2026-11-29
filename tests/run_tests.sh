@@ -78,31 +78,50 @@ set -e
 cd "$(dirname "$0")/.."
 mkdir -p build
 CC="${CC:-cc}"
+# A pipeline ending in tail discards the test's exit status in POSIX sh.
+summary() {
+    log="$1.log"
+    "$@" > "$log" || { cat "$log"; return 1; }
+    tail -2 "$log"
+}
 echo "== engine"
-$CC -O2 -Iengine tests/engine/sweep2.c engine/px_dsp.c firmware/px_math.c -lm -o build/sweep && build/sweep | tail -1
-$CC -O2 -Iengine tests/engine/long.c engine/px_dsp.c firmware/px_math.c -lm -o build/long && build/long | tail -1
-$CC -O2 -Iengine tests/engine/pipe_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/pipe_test && build/pipe_test | tail -1
+$CC -O2 -Iengine tests/engine/sweep2.c engine/px_dsp.c firmware/px_math.c -lm -o build/sweep
+summary build/sweep
+$CC -O2 -Iengine tests/engine/long.c engine/px_dsp.c firmware/px_math.c -lm -o build/long
+summary build/long
+$CC -O2 -Iengine tests/engine/pipe_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/pipe_test
+summary build/pipe_test
 # v40.2: the network split between the cores by layers, against one core and through the pipeline
-$CC -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DPXN_EMUVEC -Iengine tests/engine/lp_test.c firmware/px_math.c -lm -o build/lp_test && build/lp_test | tail -1
+$CC -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DPXN_EMUVEC -Iengine tests/engine/lp_test.c firmware/px_math.c -lm -o build/lp_test
+summary build/lp_test
 # v40.5: CPU0's waits for a second core that never moves end after the limit (a stuck CPU1: LATE, not the watchdog)
-$CC -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Iengine tests/engine/lp_stuck.c firmware/px_math.c -lm -o build/lp_stuck && build/lp_stuck | tail -1
+$CC -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Iengine tests/engine/lp_stuck.c firmware/px_math.c -lm -o build/lp_stuck
+summary build/lp_stuck
 # v40.2: the NAM hand routines' start-up check, timing and dispatch, with C stand-ins under the sanitizers (a fault there
 # would be a boot loop on the pedal)
-$CC -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DPXN_HAND=1 -Iengine tests/engine/hand_test.c firmware/px_math.c -lm -o build/hand_test && build/hand_test | tail -1
-$CC -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DPXN_HAND=1 -DPXN_LEAN=1 -Iengine tests/engine/hand_test.c firmware/px_math.c -lm -o build/hand_test_lean && build/hand_test_lean | tail -1   # (the Bluetooth image's)
+$CC -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DPXN_HAND=1 -Iengine tests/engine/hand_test.c firmware/px_math.c -lm -o build/hand_test
+summary build/hand_test
+$CC -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DPXN_HAND=1 -DPXN_LEAN=1 -Iengine tests/engine/hand_test.c firmware/px_math.c -lm -o build/hand_test_lean
+summary build/hand_test_lean   # (the Bluetooth image's)
 # v40.5: post5's assembly text itself, run by a model of its instructions against the C post (tests/test_post5.py), and
 # the same with one offset changed, which must fail
 python3 tests/test_post5.py
 if python3 tests/test_post5.py "r6 = [sp+40]" "r6 = [sp+44]" > /dev/null 2>&1; then echo "test_post5 accepts a wrong routine"; exit 1; fi
-$CC -O2 -Iengine -Ifirmware tests/engine/change_test.c firmware/px_math.c -lm -o build/change_test && build/change_test | tail -1
-$CC -O2 -Iengine -Ifirmware tests/engine/ir_test.c firmware/px_math.c -lm -o build/ir_test && build/ir_test | tail -1
-$CC -O2 -Iengine tests/engine/wet_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/wet_test && build/wet_test | tail -1
+$CC -O2 -Iengine -Ifirmware tests/engine/change_test.c firmware/px_math.c -lm -o build/change_test
+summary build/change_test
+$CC -O2 -Iengine -Ifirmware tests/engine/ir_test.c firmware/px_math.c -lm -o build/ir_test
+summary build/ir_test
+$CC -O2 -Iengine tests/engine/wet_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/wet_test
+summary build/wet_test
 echo "== the Bluetooth audio image's engine (PX_OWN_FX: the same sound in less code)"
 sh tests/ownfx_equiv.sh
 FX="-DPX_OWN_FX=1 -DPXN_LEAN=1 -DPXN_HOT_RAM=0 -DPX_RUNS=0 -DPX_LOOP_GUARD=1 -DPX_DLY_SHORT=1"   # (firmware/build.sh's DSPDEF under OP_BT)
-$CC -O2 $FX -Iengine tests/engine/sweep2.c engine/px_dsp.c firmware/px_math.c -lm -o build/sweep_fx && build/sweep_fx | tail -1
-$CC -O2 $FX -Iengine tests/engine/pipe_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/pipe_fx && build/pipe_fx | tail -1
-$CC -O2 $FX -Iengine tests/engine/long.c engine/px_dsp.c firmware/px_math.c -lm -o build/long_fx && build/long_fx "LOW OCTAVE" PAD "TREBLE BOOST" | tail -1
+$CC -O2 $FX -Iengine tests/engine/sweep2.c engine/px_dsp.c firmware/px_math.c -lm -o build/sweep_fx
+summary build/sweep_fx
+$CC -O2 $FX -Iengine tests/engine/pipe_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/pipe_fx
+summary build/pipe_fx
+$CC -O2 $FX -Iengine tests/engine/long.c engine/px_dsp.c firmware/px_math.c -lm -o build/long_fx
+summary build/long_fx "LOW OCTAVE" PAD "TREBLE BOOST"
 echo "== the Bluetooth audio image's own effects: LOW OCTAVE (PIT), SYN PAD, TREBLE BOOST (DRV) (docs/OWN-FX.md)"
 for D in "$FX" "-DPX_OWN_FX=1"; do                     # as the image builds the engine, and with the host's defaults (PX_RUNS 1)
   for t in lowoct pad exp nam_keep tails treble bassout usbret synfix; do   # (exp: test build 25's expression pedal;
@@ -125,11 +144,13 @@ echo "== tracked harmony and MIDI OUT"
 $CC -O2 -DPX_OWN_FX=1 -Iengine tests/engine/harmony_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/harmony_test
 build/harmony_test
 echo "== preset store"
-$CC -O1 -Iengine tests/test_store.c engine/px_dsp.c firmware/px_math.c -lm -o build/test_store && build/test_store | tail -2
+$CC -O1 -Iengine tests/test_store.c engine/px_dsp.c firmware/px_math.c -lm -o build/test_store
+summary build/test_store
 # (the Bluetooth audio image's, test build 39: the controls learned on the pedal ride in each copy, through power cuts)
 $CC -O1 -DPX_OWN_FX=1 -Iengine tests/test_store.c engine/px_dsp.c firmware/px_math.c -lm -o build/test_store_fx && { build/test_store_fx > build/test_store_fx.log; r=$?; tail -1 build/test_store_fx.log; [ $r -eq 0 ] || { grep FAIL build/test_store_fx.log; exit 1; }; }
 echo "== audio callbacks' order (the output block is its interrupt's, whichever callback the driver calls first)"
-$CC -O1 -Wall -Ifirmware tests/test_aorder.c -o build/test_aorder && build/test_aorder | tail -1
+$CC -O1 -Wall -Ifirmware tests/test_aorder.c -o build/test_aorder
+summary build/test_aorder
 echo "== USB audio (the device code and the audio glue against a model of the controller and a computer)"
 UAF="-O1 -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Iengine -Ifirmware -Ifirmware/bsp/chip"
 $CC $UAF tests/test_usb_audio.c -lm -o build/test_usb_audio
@@ -144,6 +165,7 @@ tail -1 build/usb_audio.log
 $CC $UAF -DPX_OWN_FX=1 -DOP_BT_AUDIO=1 tests/test_usb_audio.c engine/px_dsp.c firmware/px_math.c -lm -o build/test_usb_audio_bt
 build/test_usb_audio_bt > build/usb_audio_bt.log || { cat build/usb_audio_bt.log; exit 1; }
 tail -1 build/usb_audio_bt.log
+sh tests/latency.sh
 echo "== screen (every page fully drawn)"
 mkdir -p build/ui && $CC -O1 -Wall -Wno-unused-function -Iengine -Ifirmware -o build/uisim tests/uisim.c engine/px_dsp.c firmware/px_math.c -lm
 build/uisim build/ui > build/ui/log.txt

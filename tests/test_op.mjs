@@ -40,7 +40,12 @@ const touch = (p) => { mkdirSync(dirname(join(root, p)), { recursive: true }); w
 
 let r = op(["build"]);
 assert.equal(r.status, 0);
-assert.deepEqual(r.calls, [["info"], BUILD, base(["sh", "firmware/build.sh"])], "build");
+assert.deepEqual(r.calls, [["info"], BUILD, base(["sh", "-c",
+  "OP_BT=1 sh firmware/build.sh && cp firmware/openpocket-bt.bin firmware/openpocket.bin && cp build/bt/*.fwsc build/bt/manifest.json docs/firmware/"])], "release build");
+for (const name of ["low-latency", "low-latency-diag", "latency-reference"]) {
+  const result = op([name]);
+  assert.deepEqual(result.calls.at(-1), base(["env", `OP_LATENCY_BUILD=${name}`, "sh", "firmware/build.sh"]));
+}
 
 r = op(["ble"]);
 assert.deepEqual(r.calls.at(-1), base(["sh", "-c", "OP_BLE=1 sh firmware/build.sh && sha256sum firmware/openpocket-ble.bin build/ble/*.fwsc"]), "ble: the test image is its own build");
@@ -51,7 +56,7 @@ assert.deepEqual(r.calls.at(-1), base(["sh", "tests/run_tests.sh"]), "test");
 r = op(["package"]);
 assert.equal(r.calls.filter((c) => c[0] === "run").length, 1, "package is one container run");
 assert.deepEqual(r.calls.at(-1).slice(0, -1), base(["sh", "-c"]));
-assert.match(r.calls.at(-1).at(-1), /^sh firmware\/build\.sh && .*sha256sum .*openpocket\.bin.*> build\/SHA256SUMS/);
+assert.match(r.calls.at(-1).at(-1), /^OP_BT=1 sh firmware\/build\.sh && .*sha256sum .*openpocket\.bin.*> build\/SHA256SUMS/);
 
 r = op(["package-test"]);
 assert.equal(r.calls.filter((c) => c[0] === "run").length, 1, "package-test is one container run");

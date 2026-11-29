@@ -10,9 +10,9 @@
 #include <string.h>
 #include <math.h>
 #include "px_dsp.h"
-#define FR 128
-#define NB 400
-#define LAG (2 * FR)
+#define FR OP_AUDIO_FRAMES
+#define NB (51200 / FR)
+#define LAG PX_WL_LAG
 static px_engine e;
 static float sig[FR * NB], ref[FR * NB], got[FR * NB];
 
@@ -25,7 +25,7 @@ static void start(const px_preset_t *p)
 static void run_inline(const px_preset_t *p, float *out)
 {
     start(p);
-    for (int b = 0; b < NB * 2; b++) px_engine_process(&e, sig + 64 * b, out + 64 * b, 64);
+    for (int b = 0; b < NB * FR / 64; b++) px_engine_process(&e, sig + 64 * b, out + 64 * b, 64);
 }
 static void run_lanes(const px_preset_t *p, float *out, volatile const uint8_t *stop)
 {
@@ -57,7 +57,7 @@ int main(void)
     /* 1. the delay's lane: bit for bit */
     int n1 = 0;
     static const int DT[2] = {PX_DLY_DIGITAL, PX_DLY_DUAL};
-    for (int f = 0; f < 24; f++) for (int d = 0; d < 2; d++) {
+    for (int f = 0; f < px_preset_count(); f++) for (int d = 0; d < 2; d++) {
         px_preset_t p;
         px_preset_factory(&p, f);
         p.on[PX_B_REVERB] = 0;
@@ -95,7 +95,7 @@ int main(void)
 
     /* 3. the pipeline with the lanes: the plain run with the lanes, one block later */
     int n3 = 0, bad3 = 0;
-    for (int f = 0; f < 24; f++) {
+    for (int f = 0; f < px_preset_count(); f++) {
         px_preset_t p;
         px_preset_factory(&p, f);
         if (!p.on[PX_B_AMP] || p.type[PX_B_AMP] != PX_AMP_NAM) continue;

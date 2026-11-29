@@ -72,20 +72,20 @@ int main(void)
     }
     /* the pipeline, engine and all */
     static px_engine e;
-    enum { FR = 128, AB = 120 };
+    enum { FR = OP_AUDIO_FRAMES, AB = 15360 / FR };
     static float sg[FR * AB], rf[FR * AB], gt[FR * AB], nb[2][FR];
     for (int i = 0; i < FR * AB; i++) {
         r = r * 1103515245u + 12345u;
         sg[i] = 0.3f * sinf((float)i * 0.0157f) * (float)(i % 9000 < 5000) + 0.02f * (float)((int)(r >> 16) - 32768) / 32768.0f;
     }
     int presets = 0;
-    for (int f = 0; f < 24; f++) {
+    for (int f = 0; f < px_preset_count(); f++) {
         px_preset_t p;
         px_preset_factory(&p, f);
         if (!p.on[PX_B_AMP] || p.type[PX_B_AMP] != PX_AMP_NAM) continue;
         pxn_mode_v = 0;
         px_engine_init(&e, 44100.0f); px_engine_set(&e, &p);
-        for (int b = 0; b < AB * 2; b++) px_engine_process(&e, sg + 64 * b, rf + 64 * b, 64);
+        for (int b = 0; b < AB * FR / 64; b++) px_engine_process(&e, sg + 64 * b, rf + 64 * b, 64);
         px_engine_init(&e, 44100.0f); px_engine_set(&e, &p);
         pxn_mode_v = 5;
         if (!px_nam_lp(&e, 1)) { printf("lp_test: the engine's layer split did not start\n"); return 1; }
@@ -104,6 +104,7 @@ int main(void)
             }
             cur ^= 1;
         }
+        while (px_nam_lp_b(&e)) { }
         px_nam_lp(&e, 0);
         presets++;
         if (memcmp(rf, gt, sizeof(float) * FR * (AB - 1))) {
@@ -111,6 +112,26 @@ int main(void)
             printf("lp_test: preset %02d differs from frame %d (%g against %g)\n", f + 1, i, rf[i], gt[i]);
             bad++;
         }
+#if OP_AUDIO_FRAMES == 64
+        /* A same-half alternative: POST may begin as soon as CPU1 has
+         * finished both 32-frame handoffs. The real-time deadline for this
+         * extra join must be tested on silicon before selecting this route. */
+        px_engine_init(&e, 44100.0f);
+        px_engine_set(&e, &p);
+        if (!px_nam_lp(&e, 1)) return 1;
+        for (int b = 0; b < AB; b++) {
+            float *out = gt + b * FR;
+            px_engine_part(&e, sg + b * FR, nb[0], FR, PX_PART_PRE);
+            px_engine_part(&e, nb[0], nb[0], FR, PX_PART_NAM);
+            while (px_nam_lp_b(&e)) { }
+            px_engine_part(&e, nb[0], out, FR, PX_PART_POST);
+        }
+        if (memcmp(rf, gt, sizeof rf)) {
+            printf("same-half join differs on preset %d\n", f + 1);
+            return 1;
+        }
+        px_nam_lp(&e, 0);
+#endif
     }
     pxn_mode_v = 0;
     if (bad) { printf("lp_test FAILED: %d presets differ\n", bad); return 1; }

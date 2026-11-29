@@ -1,0 +1,31 @@
+#!/bin/sh
+# The shipping BT engine options, plus the emulated worker for the LP test.
+set -eu
+cd "$(dirname "$0")/.."
+out=build/test-latency
+mkdir -p "$out"
+cc=${CC:-cc}
+fx="-DPX_OWN_FX=1 -DPX_RUNS=0 -DPXN_LEAN=1 -DPX_LOOP_GUARD=1 -DPX_DLY_SHORT=1"
+for frames in 128 64; do
+    "$cc" -O2 -DOP_AUDIO_FRAMES=$frames -Iengine -Ifirmware tests/test_dma_latency.c -o "$out/dma"
+    "$out/dma"
+done
+flags="-DOP_AUDIO_FRAMES=64 -Iengine -Ifirmware"
+"$cc" -O2 $flags $fx -c engine/px_dsp.c -o "$out/dsp.o"
+for name in pipe_test wet_test bassout tails usbret; do
+    "$cc" -O2 $flags $fx "tests/engine/$name.c" "$out/dsp.o" firmware/px_math.c -lm -o "$out/$name"
+    "$out/$name"
+done
+"$cc" -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all $flags $fx -DPXN_EMUVEC tests/engine/lp_test.c firmware/px_math.c -lm -o "$out/lp"
+"$out/lp"
+"$cc" -O1 $flags $fx -DOP_BT_AUDIO=1 -Ifirmware/bsp/chip -Wno-int-to-pointer-cast tests/test_usb_audio.c "$out/dsp.o" firmware/px_math.c -lm -o "$out/usb"
+"$out/usb" > "$out/usb.log" || { cat "$out/usb.log"; exit 1; }
+tail -1 "$out/usb.log"
+
+for frames in 128 64; do
+    "$cc" -O2 -fno-builtin -ffp-contract=off $fx -DPXN_KEEP=0x93u -DOP_AUDIO_FRAMES=$frames -Iengine \
+        tests/engine/latency_render.c engine/px_dsp.c firmware/px_math.c -lm -o "$out/render"
+    "$out/render" "$out/stereo-$frames.raw"
+done
+cmp "$out/stereo-128.raw" "$out/stereo-64.raw"
+echo "12 all-on chains with model changes and tails, 786432 stereo frames identical"
