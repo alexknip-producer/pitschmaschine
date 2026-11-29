@@ -4,7 +4,10 @@
  * The separate lp_test checks pipeline stream alignment and both NAM workers. */
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include "px_dsp.h"
+#include "px_nam.h"
+#include "px_nam_factory.h"
 #ifndef OP_AUDIO_FRAMES
 #define OP_AUDIO_FRAMES 128 /* allow running the fixture against release 54.3 */
 #endif
@@ -12,18 +15,47 @@
 static px_engine engine;
 static float left[64], right[64], input[64];
 
+static unsigned model_reads, ir_reads;
+
+/* Exercise the same callbacks used by flash-backed user slots with known,
+ * full-size weights and impulse responses. The counters detect fallback. */
+int px_nam_user(int slot, char *name, float *level, float *weights)
+{
+    if (slot < 0 || slot > 1) return 0;
+    strcpy(name, slot ? "USER B" : "USER A");
+    *level = PXN_FLVL[slot];
+    if (weights) {
+        memcpy(weights, PXN_FW[slot], sizeof PXN_FW[slot]);
+        model_reads++;
+    }
+    return 1;
+}
+int px_ir_user(int slot, char *name, float *taps)
+{
+    if (slot < 0 || slot > 1) return 0;
+    strcpy(name, slot ? "ROOM B" : "ROOM A");
+    if (taps) {
+        taps[0] = 0.7f;
+        for (int i = 1; i < PX_IR_LEN; i++)
+            taps[i] = 0.02f * sinf((slot + 1) * 0.13f * i) * expf(-i / 180.0f);
+        ir_reads++;
+    }
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 2) return 1;
+    const int rapid = argc == 3 && !strcmp(argv[2], "rapid");
+    if (!rapid && argc != 2) return 1;
     FILE *out = fopen(argv[1], "wb");
     if (!out) return 1;
     px_engine_init(&engine, 44100.0f);
     px_wet_mode(&engine, 1, 256);
     px_engine_tails(&engine, 1);
     unsigned seed = 1;
-    for (int scene = 0; scene < 12; scene++) {
+    for (int scene = 0; scene < (rapid ? 128 : 12); scene++) {
         px_preset_t p;
-        px_preset_factory(&p, scene);
+        px_preset_factory(&p, scene % 12);
         for (int i = 0; i < PX_NBLK; i++) p.on[i] = 1;
         p.type[PX_B_DRIVE] = scene % PX_DRV_COUNT;
         p.type[PX_B_MOD] = scene % PX_MOD_COUNT;
@@ -32,8 +64,14 @@ int main(int argc, char **argv)
         p.type[PX_B_REVERB] = scene % PX_REV_COUNT;
         p.type[PX_B_SYN] = scene % PX_SYN_COUNT;
         p.p[PX_B_AMP][0] = px_nam_knob(scene);
+        if (rapid) {
+            p.type[PX_B_AMP] = PX_AMP_NAM;
+            p.p[PX_B_AMP][0] = px_nam_knob(PX_NAM_NFACT + scene % 2);
+            p.type[PX_B_CAB] = PX_CAB_IR;
+            p.p[PX_B_CAB][0] = px_ir_knob(scene % 2);
+        }
         px_engine_set(&engine, &p);
-        for (int at = 0; at < 65536; at += 64) {
+        for (int at = 0; at < (rapid ? 512 : 65536); at += 64) {
             if (at == 32768) {
                 p.on[PX_B_DELAY] = p.on[PX_B_REVERB] = 0;
                 px_engine_prepare(&engine, &p);
@@ -52,5 +90,6 @@ int main(int argc, char **argv)
             if (fwrite(left, sizeof *left, 64, out) != 64 || fwrite(right, sizeof *right, 64, out) != 64) return 1;
         }
     }
+    if (rapid && (model_reads < 128 || ir_reads < 128)) return 1;
     return fclose(out) != 0;
 }

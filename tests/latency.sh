@@ -29,6 +29,9 @@ for frames in 128 64; do
     "$cc" -O2 -fno-builtin -ffp-contract=off $fx -DPXN_KEEP=0x93u -DOP_AUDIO_FRAMES=$frames -Iengine \
         tests/engine/latency_render.c engine/px_dsp.c firmware/px_math.c -lm -o "$out/render"
     "$out/render" "$out/stereo-$frames.raw"
+    "$out/render" "$out/rapid-$frames.raw" rapid
 done
+cmp "$out/rapid-128.raw" "$out/rapid-64.raw"
+echo "128 rapid all-on USER NAM and 1024-tap USER IR changes, stereo identical"
 cmp "$out/stereo-128.raw" "$out/stereo-64.raw"
 echo "12 all-on chains with model changes and tails, 786432 stereo frames identical"
