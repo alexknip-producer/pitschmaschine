@@ -11,9 +11,9 @@ set -e
 # Each experiment builds the complete release feature set in a private directory.
 case "${OP_LATENCY_BUILD:-}" in
   "") ;;
-  low-latency)       FRAMES=64;  DIAG=0; LLVER=64; LLTAG=" LOW LATENCY" ;;
-  low-latency-diag)  FRAMES=64;  DIAG=1; LLVER=65; LLTAG=" LOW LAT DIAG" ;;
-  latency-reference) FRAMES=128; DIAG=1; LLVER=66; LLTAG=" REF DIAG" ;;
+  low-latency)       FRAMES=64;  DIAG=0; LLVER=64; LLTAG=" LL"; EDITAG="LL" ;;
+  low-latency-diag)  FRAMES=64;  DIAG=1; LLVER=65; LLTAG=" LL DIAG"; EDITAG="LL-D" ;;
+  latency-reference) FRAMES=128; DIAG=1; LLVER=66; LLTAG=" REF DIAG"; EDITAG="REF" ;;
   *) echo "Unknown OP_LATENCY_BUILD"; exit 1 ;;
 esac
 if [ -n "$OP_LATENCY_BUILD" ]; then
@@ -73,7 +73,7 @@ if [ -n "$CHAN" ]; then
   echo "Test channel: $CHAN, version $TESTVER -> $APP, $PKG"
 fi
 if [ -n "$OP_LATENCY_BUILD" ]; then
-  printf '#define OP_TAG "%s"\n#define OP_EXPERIMENT_ID %s\n#define OP_EDITOR_VERSION "v54.3 L%s"\n' "$LLTAG" "$LLVER" "$LLVER" > "$O/channel.h"
+  printf '#define OP_TAG "%s"\n#define OP_EXPERIMENT_ID %s\n#define OP_EDITOR_VERSION "v54.3 %s"\n' "$LLTAG" "$LLVER" "$EDITAG" > "$O/channel.h"
 fi
 # AC791N hardware FPU (same options as the JieLi SDK for the WL82) + DSP engine at 44.1 kHz
 FP="-mcpu=r3 -mfprev1"

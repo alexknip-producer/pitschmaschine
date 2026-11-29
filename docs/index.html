@@ -26,6 +26,7 @@ h1 span{color:var(--acc)}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 button.go{font:600 15px/1 Inter,sans-serif;padding:12px 18px;border-radius:10px;border:0;background:var(--acc);color:var(--acc-ink);cursor:pointer}
 button.alt{font:600 14px/1 Inter,sans-serif;padding:11px 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.version-select{display:grid;gap:5px;font-size:14px;font-weight:600;max-width:28rem}.version-select select{padding:.72rem .9rem;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit;width:100%}
 button:disabled{opacity:.45;cursor:default}
 .dev{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px}
 .dev dt{color:var(--dim)}
@@ -83,6 +84,12 @@ footer a,.note a{color:inherit}
 
   <section class="card" id="installCard">
     <h2><b>2</b><span data-t="s2"></span></h2>
+    <label class="version-select">Firmware version
+      <select id="firmware-version">
+        <option value="">v54.3 · Stable</option>
+        <option value="low-latency">v54.3 LL · Low latency (experimental, BlackBox)</option>
+      </select>
+    </label>
     <p class="note"><span data-t="s2note"></span> <strong id="pkgver">…</strong></p>
     <p class="note warnbox" data-t="s2warn"></p>
     <p class="note warnbox" id="bbwarn" hidden data-t="bbwarn"></p>
@@ -136,7 +143,7 @@ footer a,.note a{color:inherit}
 
 <script type="module">
 import { Updater, IS_OTA, IS_OPENPOCKET, OUR_LOADER, MODELS, NEW_LAYOUT } from "./pxota.js";
-import { productOf, logicalImage, checkOfficial } from "./pxpkg.js";
+import { verifyPackage, checkOfficial } from "./pxpkg.js";
 import { BLACKBOX_V21, verifyFactorySounds } from "./pxfactory.js";
 
 const T = {
@@ -147,7 +154,7 @@ const T = {
     connect: "Connect", idle: "waiting", searching: "searching…", found: "pedal found", none: "no pedal", busy: "working…",
     pedal: "Pedal", firmware: "Firmware", port: "MIDI port",
     official: "official", opfw: "OpenPocket or pitschmaschine", loader: "update mode (loader)",
-    s2: "Install pitschmaschine", s2note: "Available version:",
+    s2: "Install pitschmaschine", s2note: "Selected package:",
     s2warn: "During the install (about 1 to 2 minutes): do not unplug or switch the pedal off, keep this tab open. Nothing is written before the pedal has checked the package. First install over the official firmware: keep your backup (SD card / fm1buddy) at hand. A BlackBox with M-VAVE's firmware V22 or later is not supported yet: the page and the pedal refuse it, nothing is written.",
     install: "Install", resume: "Resume the update",
     st_start: "start", st_verify: "check", st_loader: "loader", st_write: "write", st_reboot: "restart", st_done: "done",
@@ -162,7 +169,7 @@ const T = {
     foot1: "pitschmaschine is built on Ettorebox and OpenPocket (github.com/isod89/openpocket) and is not affiliated with Donner, M-VAVE or OpenPocket's maintainers. Install at your own risk. Source code: GPL-3.0, github.com/alexknip-producer/pitschmaschine.",
     foot2: "Update protocol and loader from Felucca and felucca-bsp (Hügelton Instruments, GPL-3.0 / MPL-2.0). JieLi AC79 SDK files: Apache-2.0. Inter typeface: SIL OFL 1.1.",
     e_notfound: "Pedal not found. Use a USB data cable. On Android, connect through USB-OTG and allow MIDI access in Chrome. Close other MIDI apps and try again.",
-    testchan: "TEST CHANNEL: this installs a test build, not the release. It is for people who agreed to try it, and it is not the version the normal installer page offers. To go back, open this page without ?channel=… and press Install.",
+    testchan: "Experimental firmware. To roll back, choose the stable version and press Install.",
     bbwarn: "pitschmaschine is a beta: keep M-VAVE's own firmware file at hand, and the rescue steps (RESCUE.md in the repository). Not on a BlackBox with M-VAVE's firmware V22 or later: this page and the pedal refuse it.",
 toeditor: "Preset editor →",
         rescueon: "Rescue mode, for a pedal that restarts in a loop: tick this, press Connect, then plug the pedal in (or let it restart). The install starts by itself as soon as the pedal answers; it stops the pedal's sound processing at once, so the restarts stop. It installs the official file chosen in step 3 if there is one for this pedal, otherwise pitschmaschine.",
@@ -195,33 +202,66 @@ function setState(text, cls = "") { const p = $("state"); p.textContent = text; 
 function setMsg(el, text, cls = "") { el.textContent = text; el.className = "msg " + cls; }
 const errText = (e) => (e && e.code && T.en["e_" + e.code] ? t("e_" + e.code) + (e.detail || "") : (e && e.message) || String(e));
 
-/* a test channel (?channel=midi-test): packages from firmware/<channel>/, never offered without the link */
-const CHANNEL = (new URLSearchParams(location.search).get("channel") || "").replace(/[^a-z0-9-]/g, "");
-const FW = "firmware/" + (CHANNEL ? CHANNEL + "/" : "");
+const picker = $("firmware-version");
+const requested = (new URLSearchParams(location.search).get("channel") || "").replace(/[^a-z0-9-]/g, "");
+if (requested && !Array.from(picker.options).some(o => o.value === requested))
+  picker.add(new Option(requested + " · Test channel", requested));
+picker.value = requested;
+const firmwarePath = () => "firmware/" + (picker.value ? picker.value + "/" : "");
 let access = null, up = null, manifest = null, lastDev = null, busy = false, official = null;
-let sawV21 = false;
+let sawV21 = false, selection = 0;
 
 if (!navigator.requestMIDIAccess) { $("nomidi").hidden = false; $("connect").disabled = true; }
-$("testchan").hidden = !CHANNEL;
 
 async function loadManifest() {
+  const current = ++selection;
+  manifest = null;
+  $("pkgver").textContent = "…";
+  $("testchan").hidden = !picker.value;
+  showDev(lastDev);
   try {
-    const r = await fetch(FW + "manifest.json", { cache: "no-store" });
-    manifest = await r.json();
-    $("pkgver").textContent = (manifest.label || "v" + manifest.version) + (CHANNEL ? " (" + CHANNEL + ")" : "");   /* (label: pitschmaschine) */
-  } catch (e) { $("pkgver").textContent = "—"; log("manifest: " + e.message); }
+    const r = await fetch(firmwarePath() + "manifest.json", { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const data = await r.json();
+    if (current !== selection) return;
+    manifest = data;
+    $("pkgver").textContent = (data.label || "v" + data.version) +
+      (picker.value && picker.value !== "low-latency" ? " (" + picker.value + ")" : "");
+  } catch (e) {
+    if (current !== selection) return;
+    $("pkgver").textContent = "—"; log("manifest: " + e.message);
+  }
+  showDev(lastDev);
 }
+
+picker.onchange = () => {
+  const url = new URL(location.href);
+  if (picker.value) url.searchParams.set("channel", picker.value);
+  else url.searchParams.delete("channel");
+  history.replaceState(null, "", url);
+  $("next").hidden = true;
+  setMsg($("msg"), "");
+  loadManifest();
+};
+
+const versions = { 961: "54.1", 962: "54.2", 963: "54.3", 964: "54.3 LL", 965: "54.3 LL DIAG", 966: "54.3 REF DIAG" };
 
 function showDev(d) {
   lastDev = d;
   $("devinfo").hidden = !d;
   const onV21 = d?.id.text === BLACKBOX_V21;
   if (d) sawV21 = onV21;
+  if (MODELS.includes(d?.id.model)) {
+    try { localStorage.setItem("op-model", d.id.model); } catch (_) {}
+  }
   $("v21-factory").hidden = !sawV21 && official?.product !== BLACKBOX_V21;
   $("verify-factory").disabled = busy || !onV21;
   $("factory-uboot").disabled = busy || !onV21;
+  picker.disabled = busy || $("rescueOn").checked;
+  $("rescueOn").disabled = busy || !manifest;
+  $("resume").disabled = busy || !manifest;
   $("resume").hidden = !d || !IS_OTA(d.id);
-  $("install").disabled = busy || !d || IS_OTA(d.id) || !manifest || NEW_LAYOUT(d.id);   /* (M-VAVE V22 and later: never) */
+  $("install").disabled = busy || !d || IS_OTA(d.id) || !manifest?.packages.some(p => p.model === d.id.model) || NEW_LAYOUT(d.id);   /* (M-VAVE V22 and later: never) */
   $("uboot").disabled = busy || !d || !IS_OPENPOCKET(d.id);
   $("backoff").disabled = busy || !d || IS_OTA(d.id) || !official || official.model !== d.id.model ||
     (!official.known && !$("offok").checked);
@@ -230,7 +270,7 @@ function showDev(d) {
   const id = d.id;
   const ota = IS_OTA(id);
   $("d-model").textContent = ota ? "—" : (id.model === "PocketX" ? "Donner Pocket X" : "M-VAVE BlackBox");
-  $("d-fw").textContent = ota ? `${t("loader")} (${id.text})` : IS_OPENPOCKET(id) ? `${t("opfw")} v${id.version === 963 ? "54.3" : id.version === 962 ? "54.2" : id.version === 961 ? "54.1" : id.version - 900} (${id.text})` : `${t("official")} ${String(id.version).padStart(3, "0")} (${id.text})`;
+  $("d-fw").textContent = ota ? `${t("loader")} (${id.text})` : IS_OPENPOCKET(id) ? `${t("opfw")} v${versions[id.version] ?? id.version - 900} (${id.text})` : `${t("official")} ${String(id.version).padStart(3, "0")} (${id.text})`;
   $("d-port").textContent = d.name;
   const bb = id.model === "BlackBox";               /* not supported yet: boot loop (issue #1) */
   $("bbwarn").hidden = !bb;
@@ -274,18 +314,17 @@ function progress(kind, n) {
 async function packageFor(model) {
   const p = manifest && manifest.packages.find((x) => x.model === model);
   if (!p) throw Object.assign(new Error(model), { code: "pkg", detail: model });
-  const r = await fetch(FW + p.file, { cache: "no-store" });
+  const r = await fetch(firmwarePath() + p.file, { cache: "no-store" });
   if (!r.ok) throw Object.assign(new Error(p.file), { code: "pkg", detail: p.file });
   const bytes = new Uint8Array(await r.arrayBuffer());
-  if (productOf(bytes) !== p.product) throw new Error("package identity mismatch");
-  return { product: p.product, image: logicalImage(bytes) };
+  return verifyPackage(bytes, p);
 }
 
 async function run(job, resultMessage) {
   if (busy) return;
   busy = true; stepAt = resultMessage ? -1 : 0; drawSteps(); $("bar").style.width = "0";
   setState(t("busy"), "warn");
-  ["install", "backoff", "uboot", "connect", "verify-factory", "factory-uboot"].forEach((id) => $(id).disabled = true);
+  ["firmware-version", "rescueOn", "resume", "install", "backoff", "uboot", "connect", "verify-factory", "factory-uboot"].forEach((id) => $(id).disabled = true);
   setMsg($("msg"), ""); $("next").hidden = true;
   try {
     const res = await job();
@@ -335,6 +374,7 @@ function rescueTry() {
   });
 }
 $("rescueOn").onchange = async () => {
+  picker.disabled = $("rescueOn").checked;
   if (!$("rescueOn").checked) { pre = null; log("rescue mode off"); return; }
   rescueTries = 0;
   await prefetch();
@@ -386,11 +426,10 @@ $("offfile").onchange = async (ev) => {
 };
 $("offok").onchange = () => showDev(lastDev);
 window.addEventListener("beforeunload", (e) => { if (busy) { e.preventDefault(); e.returnValue = ""; } });
-// remember the model, for a resume after a disconnect
-setInterval(() => { if (lastDev && MODELS.includes(lastDev.id.model)) try { localStorage.setItem("op-model", lastDev.id.model); } catch (_) {} }, 2000);
+
 
 applyLang();
-loadManifest().then(() => showDev(lastDev));
+loadManifest();
 </script>
 </body>
 </html>

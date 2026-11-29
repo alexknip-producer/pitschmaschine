@@ -88,6 +88,12 @@ await page.waitForSelector("#devinfo:not([hidden])", { timeout: 15000 });
 const fw = await page.textContent("#d-fw");
 ok(/OpenPocket or pitschmaschine v23 \(PocketX_923\)/.test(fw), `detected: ${fw}`);
 ok(await page.isEnabled("#install"), "Install enabled");
+ok(await page.inputValue("#firmware-version") === "", "stable is selected on first visit");
+await page.selectOption("#firmware-version", "low-latency");
+await page.waitForFunction(() => document.getElementById("pkgver").textContent === "v54.3 LL");
+ok(await page.isDisabled("#install"), "BlackBox LL is unavailable on a Pocket X");
+await page.selectOption("#firmware-version", "");
+await page.waitForSelector("#install:enabled");
 await page.screenshot({ path: join(OUT, "page_2_found.png"), fullPage: true });
 await page.click("#install");
 await page.waitForFunction(() => /PocketX_924/.test(document.getElementById("msg").textContent) ||
@@ -145,6 +151,28 @@ cpSync(join(FIX, "firmware"), join(SITE, "firmware", "midi-test"), { recursive: 
   ok((await ch.textContent("#pkgver")) === "—", "test channel: a path in the name is cleaned (firmware/etc/ is asked for, nothing outside firmware/)");
   await ch.screenshot({ path: join(OUT, "page_5_test_channel.png"), fullPage: true });
   ok(!(await page.isVisible("#testchan")), "the normal page shows no test banner");
+}
+// Run both real BlackBox images through the version selector on one simulated pedal.
+sim.stdin.end(); sim = null; simLog.length = 0; buf = "";
+cpSync(join(ROOT, "docs", "firmware", "manifest.json"), join(SITE, "firmware", "manifest.json"));
+await page.goto(url);
+startSim("--stock", "BlackBox_021");
+await page.click("#connect");
+await page.waitForSelector("#devinfo:not([hidden])");
+for (const [channel, label, product] of [
+  ["low-latency", "v54.3 LL", "BlackBox_964"], ["", "v54.3", "BlackBox_963"]
+]) {
+  await page.selectOption("#firmware-version", channel);
+  await page.waitForFunction(label => document.getElementById("pkgver").textContent === label, label);
+  ok(await page.isEnabled("#install"), "selected " + label + " with the pedal still connected");
+  const writes = simLog.filter(l => /step2 rc=0/.test(l)).length;
+  await page.click("#install");
+  ok(await page.isDisabled("#firmware-version"), "version is locked during " + product + " transfer");
+  await page.waitForFunction(product => document.getElementById("msg").textContent.includes(product) ||
+    document.getElementById("msg").classList.contains("err"), product, { timeout: 240000 });
+  ok((await page.textContent("#msg")).includes(label + " (" + product + ")"), "installed " + product);
+  await page.waitForFunction(product => document.getElementById("d-fw").textContent.includes(product), product);
+  ok(simLog.filter(l => /step2 rc=0/.test(l)).length === writes + 1, "one completed write for " + product);
 }
 await browser.close();
 if (sim) sim.stdin.end();
