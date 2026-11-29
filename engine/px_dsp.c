@@ -5019,7 +5019,11 @@ void px_wet_mode(px_engine *e, int on, int lag)
 }
 void px_wet_swap(px_engine *e)
 {
-    const int b = (e->wl_b + 1u) % PX_WL_SLOTS;        /* the buffer made wet meanwhile: the chain's now */
+#if OP_AUDIO_FRAMES == 128
+    const int b = e->wl_b ^ 1;
+#else
+    const int b = (e->wl_b + 1u) % PX_WL_SLOTS;
+#endif
     e->wl_b = (uint8_t)b;
     for (int L = 0; L < 2; L++) {
         e->wl_rd[L] = e->wl_w[L][b] ? e->wl_n[L][b] : 0;
@@ -5027,14 +5031,14 @@ void px_wet_swap(px_engine *e)
     }
 }
 #if PX_LOOP_GUARD
-/* test build 14: the lanes' buffer index (0 or 1) and frame count (up to PX_WL_N) as px_wet_run reads them, held to their
+/* test build 14: the lanes' slot index and frame count (up to PX_WL_N) as px_wet_run reads them, held to their
  * range (a read gone wrong then stays within px_wl), the cut counted as the loops' (PX_WILD: n the value read, k the lane).
  * Always inlined: px_wet_run is RAM code (firmware/build.sh), out of a flash function's call range */
 PX_AINL static inline int px_wet_b(const px_engine *e)
 {
     const uint32_t b = e->wl_b;
     if (b >= PX_WL_SLOTS) PX_WILD(b, 0u, PX_WILD_LANE_B);
-    return (int)((b - 1u) % PX_WL_SLOTS);
+    return (int)((b ^ (PX_WL_SLOTS / 2u)) & (PX_WL_SLOTS - 1u));
 }
 PX_AINL static inline int px_wet_n(const px_engine *e, int L, int b)
 {
@@ -5047,9 +5051,9 @@ PX_AINL static inline int px_wet_n(const px_engine *e, int L, int b)
 int px_wet_run(px_engine *e, uint32_t deadline, volatile const uint8_t *stop)
 {
 #if PX_LOOP_GUARD
-    const int b = px_wet_b(e);                         /* (test build 14: held to 0 or 1) */
+    const int b = px_wet_b(e);                         /* bound the shared slot index */
 #else
-    const int b = (e->wl_b - 1u) % PX_WL_SLOTS;        /* the sends of the block before */
+    const int b = e->wl_b ^ (PX_WL_SLOTS / 2u); /* sends 128 frames old, including across knob changes */
 #endif
     for (int L = 0; L < 2; L++) {
 #if PX_LOOP_GUARD
@@ -5635,7 +5639,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
 #endif
             if (p->on[sblk]) {
                 const int L = sblk == PX_B_REVERB;
-                if (e->wl_on && e->wl_p[L] + n <= PX_WL_N) {   /* v39: the lane: the send in, two blocks old wet out */
+                if (e->wl_on && e->wl_p[L] + n <= PX_WL_N) {   /* v39: the lane: the send in, 256 frames old wet out */
                     const float dg = L ? 1.0f - 0.4f * e->rv_mix : 1.0f;
                     float *bw = px_wl[L][e->wl_b] + e->wl_p[L];
                     const int rd = (int)e->wl_rd[L] - (int)e->wl_p[L];

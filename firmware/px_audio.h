@@ -458,7 +458,7 @@ static void dsp_load(uint32_t t0, uint32_t lim)        /* the block's load, the 
 static volatile uint8_t a_c1;                          /* 1 = DSP runs on the 2nd core */
 static uint8_t a_job;                                  /* a block is in progress on CPU1 */
 /* v39: the wet lanes (px_dsp.h px_wet_*, docs/STOCK-FIRMWARE.md 7.3): with the 2nd core on, the delay and the reverb make
- * their sound beside the chain, two blocks late (their taps make up for it):
+ * their sound beside the chain, 256 frames late (delay taps compensate):
  *  - one core's chain (no NAM amp): CPU1 runs the chain, CPU0 the lanes at the same time, in the interrupt (cut short,
  *    and counted, if they ever reach 85 % of the block);
  *  - a NAM amp on two cores: CPU1 runs the lanes first in its share (post_job), where the delay and the reverb ran in
@@ -505,7 +505,7 @@ static float a_nb[2][A_FR];                            /* the network's output: 
 static uint8_t a_nbi, a_nbv, a_prun;                  /* a_nb[a_nbi] is this block's; a_nbv: the other one holds one */
 static void post_run(uint32_t prev, int run, int nbv)   /* run: the engine on; nbv: a_nb[prev] holds a block */
 {
-    if (g_eng.wl_on) px_wet_run(&g_eng, 0u, 0);       /* v39.1: the lanes (the previous block's sends), first */
+    if (g_eng.wl_on) px_wet_run(&g_eng, 0u, 0);       /* v39.1: the lanes (sends aged 128 frames), first */
 #if PX_OWN_FX
     a_mode = px_out_mode; a_split = a_mode != 0u;
 #endif
@@ -690,7 +690,7 @@ static void dsp_lp_run(int run, uint32_t t_irq)
     const uint32_t prev = a_nbi ^ 1u;
     a_commit();                                        /* (CPU1 is in the network, or idle: the blocks are all ours here) */
     if (run && a_lpc0) {                               /* the cores' other work last block; the split from it */
-        /* (as timed for the first 6 blocks, the lanes coming in two blocks late; then smoothed) */
+        /* (as timed for the first 6 blocks, the lanes coming in 256 frames late; then smoothed) */
         const uint32_t o0 = a_lpc0 > a_lpta ? a_lpc0 - a_lpta : 0u, o1 = a_lptp;
         const int fresh = a_lpnew < 6u;
         if (fresh) a_lpnew++;
