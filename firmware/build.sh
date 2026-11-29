@@ -101,6 +101,7 @@ $CC $FP -O2 -fno-builtin -c "$HERE/px_math.c" -o "$O/px_math.o"
 BLEOBJ=""; MAPOPT=""
 if [ -n "$OP_BLE" ]; then
   MAPOPT="-Map $O/openpocket.map"
+  [ -n "$OP_BT" ] || MAPOPT="$MAPOPT --defsym op_ble_image=1"
   # JieLi's LE controller (LLVM bitcode, Apache-2.0, third_party/jieli-ble) -> pi32v2 objects, and our context switch
   mkdir -p "$O/jl"
   if [ -n "$OP_BT" ]; then BCS=$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' -e "s|^|$HERE/../|" "$HERE/bt/members.txt")
