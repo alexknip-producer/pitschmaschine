@@ -46,14 +46,17 @@ int px_ir_user(int slot, char *name, float *taps)
 int main(int argc, char **argv)
 {
     const int rapid = argc == 3 && !strcmp(argv[2], "rapid");
-    if (!rapid && argc != 2) return 1;
+    const int soak = argc == 3 && !strcmp(argv[2], "soak");
+    if (!rapid && !soak && argc != 2) return 1;
     FILE *out = fopen(argv[1], "wb");
     if (!out) return 1;
     px_engine_init(&engine, 44100.0f);
     px_wet_mode(&engine, 1, 256);
     px_engine_tails(&engine, 1);
     unsigned seed = 1;
-    for (int scene = 0; scene < (rapid ? 128 : 12); scene++) {
+    const int scenes = soak ? 1 : rapid ? 128 : 12;
+    const int duration = soak ? (120 * 44100 / 128 + 1) * 128 : rapid ? 512 : 65536;
+    for (int scene = 0; scene < scenes; scene++) {
         px_preset_t p;
         px_preset_factory(&p, scene % 12);
         for (int i = 0; i < PX_NBLK; i++) p.on[i] = 1;
@@ -64,15 +67,15 @@ int main(int argc, char **argv)
         p.type[PX_B_REVERB] = scene % PX_REV_COUNT;
         p.type[PX_B_SYN] = scene % PX_SYN_COUNT;
         p.p[PX_B_AMP][0] = px_nam_knob(scene);
-        if (rapid) {
+        if (rapid || soak) {
             p.type[PX_B_AMP] = PX_AMP_NAM;
             p.p[PX_B_AMP][0] = px_nam_knob(PX_NAM_NFACT + scene % 2);
             p.type[PX_B_CAB] = PX_CAB_IR;
             p.p[PX_B_CAB][0] = px_ir_knob(scene % 2);
         }
         px_engine_set(&engine, &p);
-        for (int at = 0; at < (rapid ? 512 : 65536); at += 64) {
-            if (at == 32768) {
+        for (int at = 0; at < duration; at += 64) {
+            if (!soak && at == 32768) {
                 p.on[PX_B_DELAY] = p.on[PX_B_REVERB] = 0;
                 px_engine_prepare(&engine, &p);
                 px_engine_knobs(&engine, &p);
@@ -80,9 +83,9 @@ int main(int argc, char **argv)
             if (at % OP_AUDIO_FRAMES == 0) px_wet_swap(&engine);
             for (int i = 0; i < 64; i++) {
                 seed = 1664525u * seed + 1013904223u;
-                input[i] = at < 49152 ? 0.2f * sinf(0.015f * (at + i)) + (seed >> 16) * 0.0000005f : 0;
+                input[i] = soak || at < 49152 ? 0.2f * sinf(0.015f * (at + i)) + (seed >> 16) * 0.0000005f : 0;
             }
-            px_engine_out(&engine, scene % 2 ? PX_OUT_STEREO : PX_OUT_BASS, right);
+            px_engine_out(&engine, soak || scene % 2 ? PX_OUT_STEREO : PX_OUT_BASS, right);
             px_engine_process(&engine, input, left, 64);
             if ((at + 64) % OP_AUDIO_FRAMES == 0 && !px_wet_run(&engine, 0, 0)) return 1;
             for (int i = 0; i < 64; i++)
@@ -90,6 +93,6 @@ int main(int argc, char **argv)
             if (fwrite(left, sizeof *left, 64, out) != 64 || fwrite(right, sizeof *right, 64, out) != 64) return 1;
         }
     }
-    if (rapid && (model_reads < 128 || ir_reads < 128)) return 1;
+    if ((rapid || soak) && (model_reads < (unsigned)scenes || ir_reads < (unsigned)scenes)) return 1;
     return fclose(out) != 0;
 }

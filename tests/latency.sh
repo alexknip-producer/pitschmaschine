@@ -32,7 +32,12 @@ for frames in 128 64; do
         tests/engine/latency_render.c engine/px_dsp.c firmware/px_math.c -lm -o "$out/render"
     "$out/render" "$out/stereo-$frames.raw"
     "$out/render" "$out/rapid-$frames.raw" rapid
+    if [ "${LATENCY_SOAK:-0}" = 1 ]; then "$out/render" "$out/soak-$frames.raw" soak; fi
 done
+if [ "${LATENCY_SOAK:-0}" = 1 ]; then
+    cmp "$out/soak-128.raw" "$out/soak-64.raw"
+    echo "120 seconds continuous all-on USER NAM + USER IR, stereo identical"
+fi
 cmp "$out/rapid-128.raw" "$out/rapid-64.raw"
 echo "128 rapid all-on USER NAM and 1024-tap USER IR changes, stereo identical"
 cmp "$out/stereo-128.raw" "$out/stereo-64.raw"
