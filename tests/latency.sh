@@ -18,6 +18,9 @@ for name in pipe_test wet_test bassout tails usbret; do
 done
 "$cc" -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all $flags $fx -DPXN_EMUVEC tests/engine/lp_test.c firmware/px_math.c -lm -o "$out/lp"
 "$out/lp"
+# Real host scheduling complements lp_test's deterministic simulated worker.
+"$cc" -O2 -pthread $flags $fx tests/engine/lp_threads.c firmware/px_math.c -lm -o "$out/lp_threads"
+"$out/lp_threads"
 "$cc" -O1 $flags $fx -DOP_BT_AUDIO=1 -Ifirmware/bsp/chip -Wno-int-to-pointer-cast tests/test_usb_audio.c "$out/dsp.o" firmware/px_math.c -lm -o "$out/usb"
 "$out/usb" > "$out/usb.log" || { cat "$out/usb.log"; exit 1; }
 tail -1 "$out/usb.log"

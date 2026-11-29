@@ -5388,11 +5388,18 @@ int pxn_dual(void) { return PXN_MC[pxn_mode_v].h != 0; }
  * one block to the next. Layer s writes its output to the block's hand-over (q) instead of layer s+1's ring; CPU1 copies
  * it there before running layer s+1: each ring belongs to one core at a time. The memory (PXN_LP_BYTES) comes from the
  * firmware (pxn_set_lp); without it the frame split runs. */
+/* Host threads use C11 publication semantics in place of the pedal's volatile
+ * words and csync. Only the queue cursors and per-layer ownership cross cores. */
+#ifdef PXN_HOST_THREADS
+#define PXN_LP_SHARED _Atomic
+#else
+#define PXN_LP_SHARED volatile
+#endif
 typedef struct { float *out; int32_t s; int32_t u[PXN_N + 4]; int32_t hs[PXN_N * PXN_C]; int32_t q[PXN_N * PXN_C]; } pxn_lpe;
-typedef struct { pxn_lpe e[PXN_LPQ]; int32_t z1[PXN_N * PXN_C + 4]; volatile uint32_t ld[PXN_NL]; } pxn_lpm;   /* ld: per layer, blocks done */
+typedef struct { pxn_lpe e[PXN_LPQ]; int32_t z1[PXN_N * PXN_C + 4]; PXN_LP_SHARED uint32_t ld[PXN_NL]; } pxn_lpm;   /* ld: per layer, blocks done */
 typedef char pxn_lp_size_check[sizeof(pxn_lpm) <= PXN_LP_BYTES ? 1 : -1];
 static pxn_lpm *pxn_lp;
-static volatile uint32_t pxn_lp_in, pxn_lp_out;        /* blocks handed over, finished */
+static PXN_LP_SHARED uint32_t pxn_lp_in, pxn_lp_out;        /* blocks handed over, finished */
 static volatile int32_t pxn_lp_s = PXN_NL / 2;
 static volatile int32_t pxn_lp_se = PXN_NL / 2;        /* v40.4: the s of the last block handed over */
 static volatile uint8_t pxn_lp_hard;                   /* its next rise may wait for the other core (pxn_lp_force) */
